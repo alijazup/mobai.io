@@ -1,6 +1,9 @@
 # Use lightweight Node.js base image
 FROM node:20-alpine
 
+# Set port environment variable
+ENV PORT=7860
+
 # Set working directory
 WORKDIR /app
 
