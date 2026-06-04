@@ -255,6 +255,10 @@ io.on('connection', (socket) => {
             return;
         ctx.engine.spawnParticle({ x: data.x, y: 0, z: data.z }, 0x2ecc71, 1.0, true);
     });
+    // Latency test
+    socket.on('pingTest', (data) => {
+        socket.emit('pongTest', { timestamp: data.timestamp });
+    });
     // Command: Target Enemy
     socket.on('target', (data) => {
         const ctx = getLobbyContext();

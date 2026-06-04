@@ -28,7 +28,8 @@ import {
   sendLeaveLobby,
   resetNetworkState,
   latestLobbyState,
-  setLatestLobbyState
+  setLatestLobbyState,
+  pingMs
 } from './network';
 import { GameEngine } from '../../server/src/game/GameEngine';
 import {
@@ -2317,6 +2318,13 @@ function animate(): void {
       const fpsValEl = document.getElementById('fps-val');
       if (fpsValEl && fpsValEl.innerText !== fps.toString()) {
         fpsValEl.innerText = fps.toString();
+      }
+      const pingValEl = document.getElementById('ping-val');
+      if (pingValEl) {
+        const pingStr = isOffline ? '0' : Math.round(pingMs).toString();
+        if (pingValEl.innerText !== pingStr) {
+          pingValEl.innerText = pingStr;
+        }
       }
       fpsLastTime = now;
       fpsFrames = 0;

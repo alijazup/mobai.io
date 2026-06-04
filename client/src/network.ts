@@ -18,6 +18,7 @@ export function setLatestState(state: GameStateUpdate | null): void {
 
 export let isOffline = false;
 export let localEngine: GameEngine | null = null;
+export let pingMs = 0;
 
 export function setOffline(val: boolean): void {
   isOffline = val;
@@ -126,6 +127,16 @@ export function connectToServer(): Promise<string> {
       console.log('Povezan na server!');
       resolve(socket.id || '');
     });
+
+    socket.on('pongTest', (data: { timestamp: number }) => {
+      pingMs = Date.now() - data.timestamp;
+    });
+
+    const pingInterval = setInterval(() => {
+      if (socket && socket.connected) {
+        socket.emit('pingTest', { timestamp: Date.now() });
+      }
+    }, 2000);
 
     socket.on('init', (data: { playerId: string }) => {
       myPlayerId = data.playerId;
