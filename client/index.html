@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Single Line - Strategy .io</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0b141a; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        
+        .health-bar-container {
+            position: absolute;
+            background-color: #111;
+            border: 1px solid #111;
+            transform: translate(-50%, -50%);
+            border-radius: 1px;
+            overflow: visible;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.8);
+            pointer-events: none;
+        }
+        .slow-icon {
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 10px;
+            background: rgba(1, 10, 19, 0.9);
+            border: 1px solid #00a8f3;
+            border-radius: 50%;
+            width: 13px;
+            height: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #00a8f3;
+            box-shadow: 0 0 4px rgba(0, 168, 243, 0.6);
+            animation: pulse-slow 1s infinite alternate;
+            pointer-events: none;
+            z-index: 10;
+        }
+        @keyframes pulse-slow {
+            0% { box-shadow: 0 0 2px rgba(0, 168, 243, 0.4); }
+            100% { box-shadow: 0 0 6px rgba(0, 168, 243, 0.8); }
+        }
+        .health-bar-container.minion-bar {
+            width: 36px;
+            height: 4px;
+        }
+        .health-bar-container.player-bar, .health-bar-container.bot-bar {
+            width: 54px;
+            height: 6px;
+        }
+        .health-bar-container.tower-bar, .health-bar-container.base-bar {
+            width: 76px;
+            height: 8px;
+            border: 1.5px solid #c8aa6e;
+        }
+        .health-bar-fill {
+            height: 100%;
+            width: 100%;
+            transition: width 0.1s;
+        }
+        .health-bar-container.red-team .health-bar-fill { background-color: #e3242b; } 
+        .health-bar-container.blue-team .health-bar-fill { background-color: #2ecc71; } 
+        .health-bar-container.self-bar .health-bar-fill { background-color: #f1c40f; } 
+        
+        #game-messages {
+            position: absolute;
+            top: 25%;
+            width: 100%;
+            text-align: center;
+            font-size: 36px;
+            font-family: 'Georgia', serif;
+            font-weight: bold;
+            color: #f1c40f;
+            text-shadow: 2px 2px 6px rgba(0,0,0,0.9), 0 0 15px rgba(241, 196, 15, 0.5);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.5s;
+            z-index: 100;
+        }
+
+        #target-frame {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(1, 10, 19, 0.9);
+            border: 2px solid #5c4d3c;
+            border-top: none;
+            border-radius: 0 0 8px 8px;
+            padding: 10px 20px;
+            width: 300px;
+            text-align: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.8);
+            display: none; 
+        }
+        #target-name {
+            color: #e0e6ed;
+            font-weight: bold;
+            font-family: 'Georgia', serif;
+            font-size: 16px;
+            margin-bottom: 5px;
+            letter-spacing: 1px;
+        }
+        .target-hp-bar {
+            width: 100%;
+            height: 12px;
+            background: #111;
+            border: 1px solid #c8aa6e;
+        }
+        #target-hp-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #8b0000, #e3242b);
+            width: 100%;
+            transition: width 0.1s;
+        }
+
+        #lol-hud {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: flex-end;
+            pointer-events: auto;
+            font-family: 'Outfit', sans-serif;
+            z-index: 450;
+        }
+        .hud-panel {
+            background: linear-gradient(180deg, rgba(12, 19, 31, 0.92) 0%, rgba(6, 10, 16, 0.96) 100%);
+            backdrop-filter: blur(16px) saturate(160%);
+            border: 1.5px solid rgba(200, 170, 110, 0.35);
+            border-bottom: none;
+            box-shadow: 0 10px 35px rgba(0, 0, 0, 0.8), inset 0 0 15px rgba(200, 170, 110, 0.08);
+            transition: all 0.3s ease;
+        }
+        
+        #hud-stats {
+            width: 155px;
+            height: 140px;
+            padding: 14px 16px;
+            border-radius: 16px 0 0 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            color: #e2e8f0;
+            font-family: 'Outfit', sans-serif;
+            font-size: 13px;
+            border-right: none;
+            box-sizing: border-box;
+        }
+        .stat-row { 
+            display: flex; 
+            align-items: center; 
+            gap: 10px;
+            transition: transform 0.2s;
+        }
+        .stat-row:hover {
+            transform: translateX(4px);
+        }
+        .stat-icon { 
+            font-size: 15px; 
+            width: 22px; 
+            height: 22px; 
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 50%;
+            border: 1px solid rgba(200, 170, 110, 0.15);
+        }
+
+        #hud-center {
+            width: 490px;
+            height: 140px;
+            padding: 14px 18px;
+            border-left: none;
+            border-right: none;
+            border-radius: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            position: relative;
+            box-sizing: border-box;
+            border-left: 1px solid rgba(200, 170, 110, 0.15);
+            border-right: 1px solid rgba(200, 170, 110, 0.15);
+        }
+        
+        #hud-bars {
+            width: 100%;
+            margin-bottom: 12px;
+        }
+        .hud-bar {
+            width: 100%;
+            position: relative;
+            background: #090e14;
+            border: 1.5px solid rgba(0, 0, 0, 0.6);
+            border-radius: 4px;
+            overflow: hidden;
+            box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7);
+        }
+        #hud-health-bg { 
+            height: 24px; 
+            margin-bottom: 5px; 
+            border-bottom: 2px solid rgba(0, 0, 0, 0.6); 
+        }
+        #hud-focus-bg { 
+            height: 13px; 
+        }
+        
+        .hud-bar-fill { 
+            height: 100%; 
+            width: 100%; 
+            transition: width 0.1s cubic-bezier(0.4, 0, 0.2, 1); 
+            box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.2);
+        }
+        .hud-bar-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffffff;
+            font-size: 12px;
+            font-family: 'Outfit', sans-serif;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            text-shadow: 0 1.5px 3px rgba(0, 0, 0, 0.95);
+            pointer-events: none;
+        }
+
+        #abilities-bar {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+        .ability-container, .summoner-container {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow: visible;
+        }
+        .summoner-container {
+            margin-bottom: 4px;
+        }
+        #container-d {
+            margin-left: 15px;
+        }
+        .ability.summoner {
+            width: 40px;
+            height: 40px;
+            border-color: rgba(200, 170, 110, 0.35);
+            border-radius: 6px;
+        }
+        .ability {
+            width: 50px;
+            height: 50px;
+            background: #090d12;
+            border: 1.5px solid rgba(200, 170, 110, 0.35);
+            border-radius: 6px;
+            position: relative;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5), inset 0 0 10px rgba(0, 0, 0, 0.8);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            overflow: hidden;
+        }
+        .ability:hover { 
+            border-color: #f1c40f;
+            transform: translateY(-3px);
+            box-shadow: 0 6px 15px rgba(241, 196, 15, 0.3), inset 0 0 10px rgba(0,0,0,0.8);
+        }
+        .ability.unranked {
+            filter: grayscale(100%) brightness(0.4);
+            opacity: 0.4;
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+        .upgrade-btn {
+            position: absolute;
+            top: -28px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 22px;
+            height: 22px;
+            background: linear-gradient(180deg, #f1c40f, #c8aa6e);
+            border: 1px solid #ffffff;
+            border-radius: 50%;
+            color: #111111;
+            font-family: 'Outfit', sans-serif;
+            font-size: 15px;
+            font-weight: 800;
+            display: none; /* Shown dynamically */
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(241, 196, 15, 0.8);
+            z-index: 50;
+            padding: 0;
+            line-height: 1;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .upgrade-btn:hover {
+            background: #ffffff;
+            color: #111111;
+            box-shadow: 0 0 14px rgba(255, 255, 255, 1);
+            transform: translateX(-50%) scale(1.2) translateY(-1px);
+        }
+        .rank-dots {
+            display: flex;
+            gap: 4px;
+            margin-top: 6px;
+            justify-content: center;
+            width: 100%;
+        }
+        .rank-dot {
+            width: 6px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 1px;
+            transition: all 0.2s ease;
+        }
+        .rank-dot.active {
+            background: #f1c40f;
+            box-shadow: 0 0 5px rgba(241, 196, 15, 0.9);
+        }
+        .ability.passive { 
+            width: 38px; 
+            height: 38px; 
+            border-radius: 50%; 
+            margin-right: 15px; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            border-color: rgba(200, 170, 110, 0.6);
+            background: radial-gradient(circle, #1a2736, #090e14);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .ability.passive:hover {
+            border-color: #f1c40f;
+            transform: scale(1.08) translateY(-1px);
+            box-shadow: 0 0 12px rgba(241, 196, 15, 0.35);
+        }
+        
+        .ability .cd-overlay {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 0%;
+            background: rgba(0, 0, 0, 0.7);
+            border-top: 2px solid #f1c40f; /* Sleek gold border on the rising cooldown overlay */
+            transition: height 0.1s linear;
+        }
+        .ability .cd-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 20px;
+            font-weight: 800;
+            color: #ffffff;
+            font-family: 'Outfit', sans-serif;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+            pointer-events: none;
+            z-index: 3;
+            display: none;
+            background: rgba(10, 15, 23, 0.9);
+            padding: 4px 8px;
+            border-radius: 6px;
+            border: 1px solid rgba(200, 170, 110, 0.4);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.8);
+            min-width: 24px;
+            text-align: center;
+        }
+        .ability .key {
+            position: absolute;
+            bottom: 2px;
+            right: 4px;
+            font-size: 11px;
+            color: rgba(200, 170, 110, 0.85);
+            font-family: 'Outfit', sans-serif;
+            font-weight: 800;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+            z-index: 2;
+        }
+        .ability .icon-bg {
+            width: 100%; height: 100%;
+            background: radial-gradient(circle, #1a2736, #090e14);
+        }
+        .ability .icon-bg svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        #hud-minimap {
+            width: 180px;
+            height: 140px;
+            padding: 8px 12px;
+            border-radius: 0 16px 0 0;
+            border-left: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-sizing: border-box;
+        }
+        #minimap-placeholder {
+            width: 100%;
+            height: 95px;
+            background: #090d12;
+            border: 1px solid rgba(200, 170, 110, 0.3);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: rgba(200, 170, 110, 0.4);
+            font-family: 'Outfit', sans-serif;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            margin-bottom: 6px;
+        }
+
+        .ability:hover .tooltip { display: block; }
+        .tooltip { 
+            display: none; 
+            position: absolute; 
+            bottom: 65px; 
+            left: 50%; 
+            transform: translateX(-50%); 
+            background: rgba(10, 15, 23, 0.95); 
+            backdrop-filter: blur(8px);
+            border: 1.5px solid rgba(200, 170, 110, 0.6); 
+            border-radius: 6px;
+            padding: 14px; 
+            width: 260px; 
+            z-index: 1000; 
+            font-size: 13px; 
+            pointer-events: none; 
+            text-align: left; 
+            line-height: 1.6;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.85);
+            color: #d1d5db;
+            font-family: 'Inter', sans-serif;
+        }
+        .tooltip-title { 
+            font-family: 'Outfit', sans-serif;
+            font-weight: 800; 
+            color: #f1c40f; 
+            font-size: 15px; 
+            margin-bottom: 10px; 
+            border-bottom: 1px solid rgba(200, 170, 110, 0.2); 
+            padding-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .tooltip-highlight { 
+            color: #2ecc71; 
+            font-weight: bold; 
+        }
+
+        #controls-info {
+            position: absolute;
+            top: 75px;
+            right: 20px;
+            background: rgba(1, 10, 19, 0.85);
+            padding: 8px 12px;
+            border: 1px solid rgba(200, 170, 110, 0.3);
+            color: #a0aab5;
+            font-size: 11px;
+            pointer-events: none;
+            border-radius: 8px;
+            line-height: 1.5;
+            backdrop-filter: blur(3px);
+            z-index: 350;
+        }
+
+        #shop-panel {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(1, 10, 19, 0.95);
+            border: 2px solid #c8aa6e;
+            padding: 20px;
+            border-radius: 8px;
+            color: white;
+            z-index: 200;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.9);
+            width: 320px;
+            pointer-events: auto; 
+        }
+        .shop-title { font-family: 'Georgia', serif; font-size: 20px; color: #f1c40f; margin-bottom: 15px; border-bottom: 1px solid #5c4d3c; padding-bottom: 5px; text-align: center; }
+        .shop-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 12px;
+            margin-bottom: 10px;
+            border: 1px solid #5c4d3c;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .shop-item:hover { background: rgba(255, 255, 255, 0.15); border-color: #c8aa6e; transform: scale(1.02); }
+        .shop-price { color: #f1c40f; font-weight: bold; background: rgba(0,0,0,0.5); padding: 4px 8px; border-radius: 4px;}
+        
+        .floating-text {
+            position: absolute;
+            color: white;
+            font-family: 'Georgia', serif;
+            font-weight: bold;
+            font-size: 18px;
+            pointer-events: none;
+            text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+            transform: translate(-50%, -50%);
+            z-index: 50;
+        }
+        .floating-text.crit { color: #e3242b; font-size: 28px; }
+        .floating-text.gold { color: #f1c40f; font-size: 18px; }
+        .floating-text.heal { color: #2ecc71; font-size: 20px; }
+
+        #game-over-screen {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 300;
+            pointer-events: auto;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        #game-over-title {
+            font-family: 'Georgia', serif;
+            font-size: 64px;
+            font-weight: bold;
+            text-shadow: 0 0 20px rgba(0,0,0,1);
+            margin-bottom: 30px;
+            letter-spacing: 4px;
+        }
+        .btn-restart {
+            background: linear-gradient(180deg, #c8aa6e, #8a7343);
+            border: 2px solid #f1c40f;
+            color: #111;
+            font-family: 'Segoe UI', sans-serif;
+            font-weight: bold;
+            font-size: 18px;
+            padding: 15px 40px;
+            border-radius: 4px;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.8);
+            transition: all 0.2s;
+        }
+        .btn-restart:hover {
+            background: linear-gradient(180deg, #f1c40f, #c8aa6e);
+            transform: scale(1.05);
+        }
+        
+        #home-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, rgba(11, 20, 26, 0.98), rgba(6, 11, 15, 0.99));
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+        }
+        .lobby-card {
+            background: rgba(1, 10, 19, 0.95);
+            border: 2px solid #5c4d3c;
+            border-radius: 8px;
+            padding: 30px 40px;
+            width: 360px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.9), inset 0 0 15px rgba(0,0,0,0.5);
+            text-align: center;
+        }
+        .lobby-title {
+            font-family: 'Georgia', serif;
+            font-size: 28px;
+            color: #f1c40f;
+            margin-bottom: 5px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        .lobby-subtitle {
+            font-size: 12px;
+            color: #c8aa6e;
+            letter-spacing: 2px;
+            margin-bottom: 25px;
+            text-transform: uppercase;
+        }
+        .input-group {
+            margin-bottom: 15px;
+            text-align: left;
+        }
+        .input-label {
+            font-size: 11px;
+            color: #a0aab5;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 6px;
+            display: block;
+        }
+        .input-field {
+            width: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid #5c4d3c;
+            color: #fff;
+            padding: 12px 15px;
+            font-size: 14px;
+            border-radius: 4px;
+            box-sizing: border-box;
+            outline: none;
+            transition: all 0.2s;
+        }
+        .input-field:focus {
+            border-color: #c8aa6e;
+            box-shadow: 0 0 8px rgba(200, 170, 110, 0.2);
+        }
+        .lobby-divider {
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #5c4d3c, transparent);
+            margin: 20px 0;
+        }
+        .btn-lobby {
+            width: 100%;
+            background: linear-gradient(180deg, #c8aa6e, #8a7343);
+            border: 2px solid #f1c40f;
+            color: #111;
+            font-weight: bold;
+            font-size: 15px;
+            padding: 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+            transition: all 0.2s;
+            outline: none;
+        }
+        .btn-lobby:hover {
+            background: linear-gradient(180deg, #f1c40f, #c8aa6e);
+            transform: translateY(-1px);
+        }
+        .btn-lobby.secondary {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid #5c4d3c;
+            color: #e0e6ed;
+            box-shadow: none;
+        }
+        .btn-lobby.secondary:hover {
+            background: rgba(255,255,255,0.1);
+            border-color: #c8aa6e;
+            transform: none;
+        }
+        .error-message {
+            color: #e74c3c;
+            font-size: 13px;
+            margin-top: 10px;
+            min-height: 18px;
+        }
+
+        /* Lobby Room Screen */
+        #lobby-room-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, rgba(11, 20, 26, 0.98), rgba(6, 11, 15, 0.99));
+            z-index: 1000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+        }
+        .lobby-room-card {
+            background: rgba(1, 10, 19, 0.95);
+            border: 2px solid #5c4d3c;
+            border-radius: 8px;
+            padding: 30px;
+            width: 700px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.9), inset 0 0 15px rgba(0,0,0,0.5);
+            text-align: center;
+        }
+        .lobby-room-header {
+            margin-bottom: 25px;
+        }
+        .lobby-room-code-display {
+            font-family: monospace;
+            font-size: 32px;
+            color: #f1c40f;
+            letter-spacing: 4px;
+            background: rgba(0,0,0,0.4);
+            padding: 5px 15px;
+            border-radius: 4px;
+            border: 1px dashed #5c4d3c;
+            display: inline-block;
+            margin-top: 10px;
+        }
+        .teams-container {
+            display: flex;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        .team-column {
+            flex: 1;
+            background: rgba(0,0,0,0.4);
+            border: 1px solid #2a3d4f;
+            border-radius: 6px;
+            padding: 15px;
+            min-height: 220px;
+            display: flex;
+            flex-direction: column;
+        }
+        .team-column.blue-side {
+            border-color: rgba(0, 168, 243, 0.3);
+            box-shadow: 0 0 10px rgba(0, 168, 243, 0.05);
+        }
+        .team-column.red-side {
+            border-color: rgba(227, 36, 43, 0.3);
+            box-shadow: 0 0 10px rgba(227, 36, 43, 0.05);
+        }
+        .team-header {
+            font-family: 'Georgia', serif;
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #5c4d3c;
+        }
+        .team-column.blue-side .team-header { color: #00a8f3; border-bottom-color: rgba(0, 168, 243, 0.3); }
+        .team-column.red-side .team-header { color: #e3242b; border-bottom-color: rgba(227, 36, 43, 0.3); }
+        .team-player-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            text-align: left;
+        }
+        .player-item {
+            background: rgba(255,255,255,0.03);
+            padding: 10px 12px;
+            border-radius: 4px;
+            border: 1px solid rgba(255,255,255,0.05);
+            color: #e0e6ed;
+            font-size: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .player-item.self-item {
+            border-color: #c8aa6e;
+            background: rgba(200, 170, 110, 0.05);
+        }
+        .host-crown {
+            color: #f1c40f;
+            font-size: 12px;
+            margin-left: 5px;
+        }
+        .lobby-room-footer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+        }
+        .btn-switch-team {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid #5c4d3c;
+            color: #e0e6ed;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-weight: bold;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        .btn-switch-team:hover {
+            background: rgba(255,255,255,0.1);
+            border-color: #c8aa6e;
+        }
+        .waiting-message {
+            color: #c8aa6e;
+            font-size: 14px;
+            letter-spacing: 1px;
+            animation: pulse 1.5s infinite alternate;
+        }
+        @keyframes pulse {
+            0% { opacity: 0.6; }
+            100% { opacity: 1.0; }
+        }
+        /* Champion Picker */
+        #champion-picker-container {
+            margin-bottom: 20px;
+            padding: 14px 20px;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid #2a3d4f;
+            border-radius: 6px;
+        }
+        #champion-picker-container .picker-label {
+            font-family: 'Georgia', serif;
+            font-size: 13px;
+            color: #a0aab5;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+        .champ-btn-row {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+        }
+        .champ-btn {
+            flex: 1;
+            padding: 10px 8px;
+            background: rgba(255,255,255,0.04);
+            border: 2px solid #5c4d3c;
+            border-radius: 6px;
+            color: #c8aa6e;
+            font-family: 'Georgia', serif;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+        .champ-btn:hover {
+            border-color: #c8aa6e;
+            background: rgba(200,170,110,0.08);
+        }
+        .champ-btn.active-knight {
+            border-color: #3498db;
+            background: rgba(52,152,219,0.15);
+            color: #3498db;
+        }
+        .champ-btn.active-ranger {
+            border-color: #2ecc71;
+            background: rgba(46,204,113,0.15);
+            color: #2ecc71;
+        }
+        .champ-btn.active-windwalker {
+            border-color: #00f2fe;
+            background: rgba(0,242,254,0.15);
+            color: #00f2fe;
+        }
+        .champ-btn .champ-icon { font-size: 22px; }
+        .champ-btn .champ-name { font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; }
+        .champ-btn .champ-type { font-size: 10px; opacity: 0.7; }
+        /* Bot items in lobby */
+        .bot-item {
+            background: rgba(255,255,255,0.02);
+            padding: 6px 10px;
+            border-radius: 4px;
+            border: 1px solid rgba(255,255,255,0.04);
+            color: #a0aab5;
+            font-size: 13px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+        }
+        .bot-item select {
+            background: rgba(0,0,0,0.6);
+            border: 1px solid #5c4d3c;
+            color: #c8aa6e;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .bot-remove-btn {
+            background: rgba(227,36,43,0.15);
+            border: 1px solid rgba(227,36,43,0.4);
+            color: #e3242b;
+            border-radius: 3px;
+            padding: 2px 7px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.15s;
+        }
+        .bot-remove-btn:hover { background: rgba(227,36,43,0.3); }
+        .add-bot-btn {
+            margin-top: 8px;
+            width: 100%;
+            background: rgba(255,255,255,0.03);
+            border: 1px dashed #5c4d3c;
+            color: #a0aab5;
+            padding: 7px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+        }
+        .add-bot-btn:hover { border-color: #c8aa6e; color: #c8aa6e; background: rgba(200,170,110,0.05); }
+        /* Settings/Pause Menu */
+        #settings-menu {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(5px);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+        }
+        .settings-card {
+            background: rgba(1, 10, 19, 0.95);
+            border: 2px solid #c8aa6e;
+            border-radius: 8px;
+            padding: 30px;
+            width: 320px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.9);
+            text-align: center;
+        }
+        .settings-title {
+            font-family: 'Georgia', serif;
+            font-size: 24px;
+            color: #f1c40f;
+            margin-bottom: 25px;
+            border-bottom: 1px solid #5c4d3c;
+            padding-bottom: 8px;
+        }
+        .settings-btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        /* Scoreboard (Tab Screen) style */
+        #scoreboard-overlay {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 800px;
+            background: rgba(1, 10, 19, 0.95);
+            border: 2px solid #c8aa6e;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.95), inset 0 0 20px rgba(0,0,0,0.6);
+            border-radius: 8px;
+            padding: 20px;
+            z-index: 500;
+            pointer-events: none;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #e0e6ed;
+            backdrop-filter: blur(10px);
+        }
+        .scoreboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #5c4d3c;
+            padding-bottom: 12px;
+            margin-bottom: 20px;
+        }
+        .scoreboard-title {
+            font-family: 'Georgia', serif;
+            font-size: 24px;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+        .score-kills-display {
+            font-size: 28px;
+            font-family: monospace;
+            font-weight: bold;
+            color: #f1c40f;
+            background: rgba(0,0,0,0.5);
+            padding: 4px 16px;
+            border-radius: 6px;
+            border: 1px solid #5c4d3c;
+        }
+        .scoreboard-columns-container {
+            display: flex;
+            gap: 25px;
+        }
+        .scoreboard-team-section {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid #2a3d4f;
+            border-radius: 6px;
+            padding: 12px;
+            min-height: 200px;
+        }
+        .scoreboard-team-section.blue-team-sec {
+            border-color: rgba(0, 168, 243, 0.25);
+            box-shadow: 0 0 10px rgba(0, 168, 243, 0.05);
+        }
+        .scoreboard-team-section.red-team-sec {
+            border-color: rgba(227, 36, 43, 0.25);
+            box-shadow: 0 0 10px rgba(227, 36, 43, 0.05);
+        }
+        .scoreboard-team-title {
+            font-family: 'Georgia', serif;
+            font-size: 16px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid #5c4d3c;
+        }
+        .blue-team-sec .scoreboard-team-title { color: #00a8f3; border-bottom-color: rgba(0, 168, 243, 0.2); }
+        .red-team-sec .scoreboard-team-title { color: #e3242b; border-bottom-color: rgba(227, 36, 43, 0.2); }
+        
+        .score-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        .score-table th {
+            text-align: left;
+            color: #a0aab5;
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.5px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .score-table td {
+            padding: 10px 4px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            vertical-align: middle;
+        }
+        .score-row-self {
+            background: rgba(200, 170, 110, 0.08);
+            font-weight: bold;
+        }
+        .score-row-self td {
+            border-top: 1px solid rgba(200, 170, 110, 0.2);
+            border-bottom: 1px solid rgba(200, 170, 110, 0.2);
+        }
+        .score-row-bot {
+            color: #a0aab5;
+        }
+        .gold-amt {
+            color: #f1c40f;
+            font-weight: bold;
+        }
+        
+        /* Top-Right KDA & CS Overlay */
+        #top-right-kda {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(1, 10, 19, 0.85);
+            border: 2px solid #c8aa6e;
+            border-radius: 20px;
+            padding: 8px 18px;
+            display: none; /* Shown dynamically when game is active */
+            align-items: center;
+            gap: 15px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 4px 15px rgba(0,0,0,0.6);
+            color: #e0e6ed;
+            font-family: 'Georgia', serif;
+            font-size: 13px;
+            font-weight: bold;
+            pointer-events: none;
+            backdrop-filter: blur(5px);
+            z-index: 400;
+        }
+        .tr-stat-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .tr-stat-label {
+            color: #a0aab5;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .tr-stat-val {
+            font-family: monospace;
+            font-size: 14px;
+        }
+        .tr-stat-val.kda {
+            color: #f1c40f;
+            text-shadow: 0 0 4px rgba(241, 196, 15, 0.2);
+        }
+        .tr-stat-val.cs {
+            color: #2ecc71;
+            text-shadow: 0 0 4px rgba(46, 204, 113, 0.2);
+        }
+        .tr-separator {
+            width: 1px;
+            height: 16px;
+            background: rgba(200, 170, 110, 0.2);
+        }
+    </style>
+</head>
+<body>
+    <div id="ui-layer">
+        <!-- FPS Display (Top-Left) -->
+        <div id="fps-display" style="display: none; position: absolute; top: 20px; left: 20px; background: rgba(1, 10, 19, 0.85); border: 2px solid #c8aa6e; border-radius: 20px; padding: 6px 14px; color: #00f2fe; font-family: monospace; font-size: 13px; font-weight: bold; pointer-events: none; z-index: 400; box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 4px 15px rgba(0,0,0,0.6); backdrop-filter: blur(5px);">
+            FPS: <span id="fps-val" style="color: #2ecc71;">--</span>
+        </div>
+
+        <!-- Top-Right KDA & CS Overlay -->
+        <div id="top-right-kda">
+            <div class="tr-stat-group">
+                <span class="tr-stat-label">K/D/A:</span>
+                <span class="tr-stat-val kda" id="tr-kda-val">0 / 0 / 0</span>
+            </div>
+            <div class="tr-separator"></div>
+            <div class="tr-stat-group">
+                <span class="tr-stat-label">CS:</span>
+                <span class="tr-stat-val cs" id="tr-cs-val">0</span>
+            </div>
+        </div>
+
+        <div id="game-messages">Loading game...</div>
+        
+        <div id="controls-info">
+            Move: <strong>Right Click</strong><br>
+            Attack: <strong>Right Click Target</strong><br>
+            Shop: <strong style="color:#f1c40f">T Key</strong>
+        </div>
+
+        <!-- Camera Configuration Tool -->
+        <div id="camera-debug-panel" style="position: absolute; top: 12px; left: 12px; z-index: 1000; background: rgba(12, 19, 31, 0.92); border: 1.5px solid rgba(200, 170, 110, 0.5); padding: 12px; border-radius: 8px; color: #fff; font-family: 'Outfit', sans-serif; display: none; flex-direction: column; gap: 8px; width: 220px; font-size: 12px; pointer-events: auto; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.8);">
+            <div style="font-weight: bold; color: #c8aa6e; border-bottom: 1px solid rgba(200, 170, 110, 0.3); padding-bottom: 4px; margin-bottom: 4px;">Camera Configurator</div>
+            <div style="display: flex; flex-direction: column; gap: 2px;">
+                <label>Offset X: <span id="val-offsetX" style="color:#c8aa6e;">86</span></label>
+                <input type="range" id="slide-offsetX" min="-120" max="120" value="86" style="width:100%; accent-color: #c8aa6e;">
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 2px;">
+                <label>Offset Y: <span id="val-offsetY" style="color:#c8aa6e;">150</span></label>
+                <input type="range" id="slide-offsetY" min="20" max="150" value="150" style="width:100%; accent-color: #c8aa6e;">
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 2px;">
+                <label>Offset Z: <span id="val-offsetZ" style="color:#c8aa6e;">88</span></label>
+                <input type="range" id="slide-offsetZ" min="-120" max="120" value="88" style="width:100%; accent-color: #c8aa6e;">
+            </div>
+            <div style="margin-top: 4px; padding: 6px; background: rgba(0,0,0,0.3); border-radius: 4px; font-family: monospace; font-size: 11px; text-align: center; color: #a0aab5;">
+                cameraOffset: Vector3(<span id="vec-x">86</span>, <span id="vec-y">150</span>, <span id="vec-z">88</span>)<br>
+                cameraZoom: <span id="vec-zoom" style="color: #00d2ff;">0.57</span>
+            </div>
+        </div>
+
+        <div id="target-frame">
+            <div id="target-name">Enemy</div>
+            <div class="target-hp-bar"><div id="target-hp-fill"></div></div>
+        </div>
+
+        <div id="lol-hud">
+            <div class="hud-panel" id="hud-stats">
+                <div class="stat-row"><span class="stat-icon" style="color:#9b59b6;">⭐</span> <span id="stat-lvl">Level 1 (0/100)</span></div>
+                <div class="stat-row"><span class="stat-icon" style="color:#e3242b;">⚔️</span> <span id="stat-dmg">80</span></div>
+                <div class="stat-row"><span class="stat-icon" style="color:#e67e22;">💥</span> <span id="stat-crit">0%</span></div>
+                <div class="stat-row"><span class="stat-icon" style="color:#f1c40f;">🪙</span> <span id="stat-gold">0</span></div>
+                <div class="stat-row"><span class="stat-icon" style="color:#00a8f3;">👟</span> <span id="stat-speed">50</span></div>
+            </div>
+            
+            <div class="hud-panel" id="hud-center">
+                <div id="hud-bars">
+                    <div class="hud-bar" id="hud-health-bg">
+                        <div class="hud-bar-fill" id="hud-health-fill" style="background: linear-gradient(90deg, #13713d, #2ecc71);"></div>
+                        <span class="hud-bar-text" id="hud-health-text">1000 / 1000</span>
+                    </div>
+                    <div class="hud-bar" id="hud-focus-bg">
+                        <div class="hud-bar-fill" id="hud-focus-fill" style="background: linear-gradient(90deg, #a63b00, #e67e22);"></div>
+                        <span class="hud-bar-text" id="hud-focus-text">0 / 100</span>
+                    </div>
+                </div>
+                
+                <div id="abilities-bar">
+                    <div class="ability passive" id="ab-passive">
+                        <div class="icon-bg"></div>
+                        <div class="tooltip"><div class="tooltip-title">Focus (Passive)</div>Each attack generates 15 Focus. Critical hits generate double.<br><br>Each point of Focus grants <span class="tooltip-highlight">0.4% critical strike chance</span> (Max 40%).</div>
+                    </div>
+                    
+                    <div class="ability-container" id="container-q">
+                        <button class="upgrade-btn" id="up-q">+</button>
+                        <div class="ability unranked" id="ab-q">
+                            <div class="icon-bg"></div><div class="cd-overlay" id="cd-q"></div><span class="cd-text" id="cd-text-q"></span><span class="key">Q</span>
+                            <div class="tooltip"><div class="tooltip-title">Heal</div>Consumes all Focus to heal you.<br><br><b>Heals:</b> <span class="tooltip-highlight">50 HP</span> + (3 HP per 1 Focus).<br>Maximum 350 HP.<br><br><span style="color:#777;">Cooldown: 12s</span></div>
+                        </div>
+                        <div class="rank-dots" id="dots-q">
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                        </div>
+                    </div>
+                    
+                    <div class="ability-container" id="container-w">
+                        <button class="upgrade-btn" id="up-w">+</button>
+                        <div class="ability unranked" id="ab-w">
+                            <div class="icon-bg"></div><div class="cd-overlay" id="cd-w"></div><span class="cd-text" id="cd-text-w"></span><span class="key">W</span>
+                            <div class="tooltip"><div class="tooltip-title">Intimidate</div>Slows the movement speed of all nearby enemies by 60% for 3 seconds.<br><br><span style="color:#777;">Cooldown: 14s</span></div>
+                        </div>
+                        <div class="rank-dots" id="dots-w">
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                        </div>
+                    </div>
+                    
+                    <div class="ability-container" id="container-e">
+                        <button class="upgrade-btn" id="up-e">+</button>
+                        <div class="ability unranked" id="ab-e">
+                            <div class="icon-bg"></div><div class="cd-overlay" id="cd-e"></div><span class="cd-text" id="cd-text-e"></span><span class="key">E</span>
+                            <div class="tooltip"><div class="tooltip-title">Dash</div>Spin and dash towards the cursor, dealing heavy damage (150% Attack Damage) to all enemies hit.<br><br><span style="color:#777;">Cooldown: 9s</span></div>
+                        </div>
+                        <div class="rank-dots" id="dots-e">
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                        </div>
+                    </div>
+                    
+                    <div class="ability-container" id="container-r">
+                        <button class="upgrade-btn" id="up-r">+</button>
+                        <div class="ability unranked" id="ab-r">
+                            <div class="icon-bg"></div><div class="cd-overlay" id="cd-r"></div><span class="cd-text" id="cd-text-r"></span><span class="key">R</span>
+                            <div class="tooltip"><div class="tooltip-title">Perseverance</div>Your health cannot drop below 1 HP for the next 5 seconds. You become unstoppable!<br><br><span style="color:#777;">Cooldown: 80s</span></div>
+                        </div>
+                        <div class="rank-dots" id="dots-r">
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                            <span class="rank-dot"></span>
+                        </div>
+                    </div>
+                    
+                    <div class="summoner-container" id="container-d">
+                        <div class="ability summoner" id="ab-d">
+                            <div class="icon-bg"></div><div class="cd-overlay" id="cd-d"></div><span class="cd-text" id="cd-text-d"></span><span class="key">D</span>
+                            <div class="tooltip"><div class="tooltip-title">Heal (Summoner Spell)</div>Instantly heals you for 150 + 25 * Level HP and grants a 30% speed boost for 1.5 seconds.<br><br><span style="color:#777;">Cooldown: 240s</span></div>
+                        </div>
+                    </div>
+                    <div class="summoner-container" id="container-f">
+                        <div class="ability summoner" id="ab-f">
+                            <div class="icon-bg"></div><div class="cd-overlay" id="cd-f"></div><span class="cd-text" id="cd-text-f"></span><span class="key">F</span>
+                            <div class="tooltip"><div class="tooltip-title">Flash (Summoner Spell)</div>Instantly teleports your champion a short distance in the direction of your cursor.<br><br><span style="color:#777;">Cooldown: 300s</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="hud-panel" id="hud-minimap">
+                <div id="minimap-placeholder">MINIMAP<br><span style="font-size:9px; color:#777;">(Not Available)</span></div>
+                <div style="font-size:11px; color:#a0aab5; display: flex; flex-direction: column; gap: 4px; align-items: center;">
+                    <div>Camera: <span id="stat-cam" style="color:#2ecc71; font-weight:bold;">Locked</span> (Y)</div>
+                    <div>Room: <span id="lobby-code-tag" style="color:#f1c40f; font-weight:bold; font-family:monospace;">----</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="shop-panel">
+            <div class="shop-title">Item Shop <span style="font-size:12px; color:#aaa;"><br>(Press T to exit)</span></div>
+            <div class="shop-item" id="buy-dmg">
+                <span>⚔️ Long Sword (+15 Damage)</span>
+                <span class="shop-price">350z</span>
+            </div>
+            <div class="shop-item" id="buy-health">
+                <span>🛡️ Steel Armor (+150 Max HP)</span>
+                <span class="shop-price">300z</span>
+            </div>
+            <div class="shop-item" id="buy-speed">
+                <span>👟 Boots of Speed (+10 Speed)</span>
+                <span class="shop-price">200z</span>
+            </div>
+            <div class="shop-item" id="buy-heal">
+                <span>❤️ Healing Potion (Full HP)</span>
+                <span class="shop-price">50z</span>
+            </div>
+        </div>
+
+        <div id="game-over-screen">
+            <div id="game-over-title">VICTORY</div>
+            <button class="btn-restart" id="btn-restart">Play Again</button>
+        </div>
+
+        <div id="settings-menu">
+            <div class="settings-card" style="width: 340px;">
+                <div class="settings-title">Settings</div>
+                <div class="settings-option" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-family: 'Segoe UI', sans-serif; color: #a0aab5; font-size: 13px; padding: 0 10px;">
+                    <span>Show FPS Counter</span>
+                    <input type="checkbox" id="setting-show-fps" style="cursor: pointer; accent-color: #c8aa6e; width: 18px; height: 18px;" />
+                </div>
+                <div class="settings-option" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-family: 'Segoe UI', sans-serif; color: #a0aab5; font-size: 13px; padding: 0 10px;">
+                    <span>Enable Shadows</span>
+                    <input type="checkbox" id="setting-show-shadows" checked style="cursor: pointer; accent-color: #c8aa6e; width: 18px; height: 18px;" />
+                </div>
+                <div class="settings-option" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-family: 'Segoe UI', sans-serif; color: #a0aab5; font-size: 13px; padding: 0 10px;">
+                    <span>Enable Lantern Glow</span>
+                    <input type="checkbox" id="setting-show-lights" checked style="cursor: pointer; accent-color: #c8aa6e; width: 18px; height: 18px;" />
+                </div>
+                <div class="settings-option" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-family: 'Segoe UI', sans-serif; color: #a0aab5; font-size: 13px; padding: 0 10px;">
+                    <span>Low Resolution Mode</span>
+                    <input type="checkbox" id="setting-low-res" style="cursor: pointer; accent-color: #c8aa6e; width: 18px; height: 18px;" />
+                </div>
+                <div class="settings-option" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; font-family: 'Segoe UI', sans-serif; color: #a0aab5; font-size: 13px; padding: 0 10px;">
+                    <span>Camera Configurator</span>
+                    <input type="checkbox" id="setting-camera-config" style="cursor: pointer; accent-color: #c8aa6e; width: 18px; height: 18px;" />
+                </div>
+                <div class="settings-btn-group">
+                    <button id="btn-settings-resume" class="btn-lobby">Resume</button>
+                    <button id="btn-settings-exit" class="btn-lobby secondary" style="border-color: #e74c3c; color: #e74c3c;">Leave Game</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Turret Target Warning -->
+        <div id="turret-warning" style="display: none; position: absolute; top: 120px; left: 50%; transform: translateX(-50%); color: #ff3333; font-size: 18px; font-weight: bold; letter-spacing: 2px; text-shadow: 0 0 10px rgba(255,0,0,0.8); pointer-events: none; z-index: 1000; text-transform: uppercase; font-family: sans-serif;">
+            ⚠️ turret target ⚠️
+        </div>
+
+        <!-- Recall Bar -->
+        <div id="recall-bar-container" style="display: none; position: absolute; bottom: 150px; left: 50%; transform: translateX(-50%); width: 250px; height: 42px; background: rgba(1, 10, 19, 0.95); border: 2px solid #c8aa6e; border-radius: 4px; box-shadow: 0 0 10px rgba(0,0,0,0.8); flex-direction: column; align-items: center; justify-content: center; pointer-events: none; z-index: 1000; font-family: sans-serif; box-sizing: border-box;">
+            <div style="font-size: 11px; color: #a0aab5; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 2px;">Recalling...</div>
+            <div style="width: 230px; height: 6px; background: rgba(0,0,0,0.5); border: 1px solid #5c4d3c; border-radius: 3px; overflow: hidden; position: relative;">
+                <div id="recall-bar-fill" style="width: 100%; height: 100%; background: linear-gradient(90deg, #1d8cf8, #00f2fe);"></div>
+            </div>
+            <div id="recall-bar-text" style="font-size: 9px; color: #00f2fe; margin-top: 1px;">8.0s</div>
+        </div>
+
+        <!-- Scoreboard Overlay -->
+        <div id="scoreboard-overlay">
+            <div class="scoreboard-header">
+                <span class="scoreboard-title" style="color: #00a8f3;">BLUE TEAM</span>
+                <div class="score-kills-display" id="score-kills-val">0 - 0</div>
+                <span class="scoreboard-title" style="color: #e3242b;">RED TEAM</span>
+            </div>
+            <div class="scoreboard-columns-container">
+                <!-- Blue Team -->
+                <div class="scoreboard-team-section blue-team-sec">
+                    <div class="scoreboard-team-title">Blue Team (Guardians)</div>
+                    <table class="score-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th style="width: 45px; text-align: center;">Level</th>
+                                <th style="width: 85px; text-align: center;">K / D / A</th>
+                                <th style="width: 45px; text-align: center;">CS</th>
+                                <th style="width: 70px; text-align: right;">Gold</th>
+                            </tr>
+                        </thead>
+                        <tbody id="score-blue-tbody">
+                            <!-- Popunjeno dinamički -->
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- Red Team -->
+                <div class="scoreboard-team-section red-team-sec">
+                    <div class="scoreboard-team-title">Red Team (Conquerors)</div>
+                    <table class="score-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th style="width: 45px; text-align: center;">Level</th>
+                                <th style="width: 85px; text-align: center;">K / D / A</th>
+                                <th style="width: 45px; text-align: center;">CS</th>
+                                <th style="width: 70px; text-align: right;">Gold</th>
+                            </tr>
+                        </thead>
+                        <tbody id="score-red-tbody">
+                            <!-- Popunjeno dinamički -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="lobby-room-screen">
+        <div class="lobby-room-card" style="width: 780px;">
+            <div class="lobby-room-header">
+                <div class="lobby-title">Lobby Room</div>
+                <div class="lobby-subtitle">Match Prep</div>
+                <div>Room Code:</div>
+                <div class="lobby-room-code-display" id="lobby-room-code-val">----</div>
+            </div>
+
+            <!-- Champion Picker -->
+            <div id="champion-picker-container">
+                <div class="picker-label">🏆 Choose Your Champion</div>
+                <div class="champ-btn-row">
+                    <button class="champ-btn active-knight" id="btn-pick-knight">
+                        <span class="champ-icon">⚔️</span>
+                        <span class="champ-name">Knight</span>
+                        <span class="champ-type">Melee | Tank</span>
+                    </button>
+                    <button class="champ-btn" id="btn-pick-ranger">
+                        <span class="champ-icon">🏹</span>
+                        <span class="champ-name">Ranger</span>
+                        <span class="champ-type">Ranged | Marksman</span>
+                    </button>
+                    <button class="champ-btn" id="btn-pick-windwalker">
+                        <span class="champ-icon">🌪️</span>
+                        <span class="champ-name">Windwalker</span>
+                        <span class="champ-type">Melee | Carry</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="teams-container">
+                <!-- Blue Team Column -->
+                <div class="team-column blue-side">
+                    <div class="team-header">BLUE TEAM</div>
+                    <ul class="team-player-list" id="blue-team-players">
+                        <!-- Plavi igrači + botovi -->
+                    </ul>
+                    <button class="add-bot-btn" id="btn-add-bot-blue" style="display:none;">+ Add Bot</button>
+                </div>
+
+                <!-- Red Team Column -->
+                <div class="team-column red-side">
+                    <div class="team-header">RED TEAM</div>
+                    <ul class="team-player-list" id="red-team-players">
+                        <!-- Crveni igrači + botovi -->
+                    </ul>
+                    <button class="add-bot-btn" id="btn-add-bot-red" style="display:none;">+ Add Bot</button>
+                </div>
+            </div>
+
+            <div class="lobby-room-footer">
+                <button id="btn-switch-team" class="btn-switch-team">Switch Team</button>
+                <div class="lobby-divider" style="width:100%;"></div>
+                
+                <!-- Start button (Visible only to Host) -->
+                <button id="btn-start-game" class="btn-lobby" style="width: 250px; display: none;">Start Game</button>
+                
+                <!-- Waiting message (Visible only to Guests) -->
+                <div id="lobby-waiting-msg" class="waiting-message" style="display: none;">
+                    Waiting for room host to start game...
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="home-screen">
+        <div class="lobby-card">
+            <div class="lobby-title">Single Line</div>
+            <div class="lobby-subtitle">Strategy .io</div>
+
+            <div class="input-group">
+                <span class="input-label">Tvoje Name</span>
+                <input type="text" id="player-name-input" class="input-field" placeholder="Enter your name..." maxlength="12" />
+            </div>
+
+            <div class="lobby-divider"></div>
+
+            <button id="btn-create-lobby" class="btn-lobby">Create Room</button>
+            <button id="btn-play-offline" class="btn-lobby" style="margin-top: 10px; background: linear-gradient(180deg, #1e2328, #111317); border: 2px solid #005a82; color: #cdbe91; text-shadow: 0 0 5px rgba(0,0,0,0.5);">Local Game (Offline)</button>
+
+            <div class="lobby-divider"></div>
+
+            <div class="input-group">
+                <span class="input-label">Join using code</span>
+                <input type="text" id="lobby-code-input" class="input-field" placeholder="ROOM CODE (e.g. X1Y2)" maxlength="4" style="text-transform: uppercase; text-align: center; font-family: monospace; letter-spacing: 2px;" />
+            </div>
+            <button id="btn-join-lobby" class="btn-lobby secondary">Join Room</button>
+            
+            <div id="lobby-error" class="error-message"></div>
+        </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
