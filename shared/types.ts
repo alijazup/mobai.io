@@ -62,6 +62,7 @@ export interface EntityState {
   dashedTargets?: { [targetId: string]: number };
   attackSpeed: number;
   knockupDuration: number;
+  moveTarget?: Position | null;
 }
 
 export interface ProjectileState {

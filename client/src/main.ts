@@ -2395,14 +2395,40 @@ function animate(): void {
         predictedIsDashing = false;
         predictedActionState = serverPlayer.actionState;
       } else {
-        // Reconciliation
-        const dx = serverPlayer.pos.x - predictedPos.x;
-        const dz = serverPlayer.pos.z - predictedPos.z;
+        // Latency compensation for reconciliation:
+        // Estimate where the server player is *right now* based on one-way latency.
+        let compensatedServerX = serverPlayer.pos.x;
+        let compensatedServerZ = serverPlayer.pos.z;
+
+        if (serverPlayer.actionState === 'moving' && !serverPlayer.isDashing) {
+          const oneWayDelay = (pingMs / 2) / 1000; // in seconds
+          const advanceDist = serverPlayer.speed * Math.min(oneWayDelay, 0.25); // cap compensation at 250ms
+          const dirX = Math.sin(serverPlayer.rotationY);
+          const dirZ = Math.cos(serverPlayer.rotationY);
+          compensatedServerX += dirX * advanceDist;
+          compensatedServerZ += dirZ * advanceDist;
+        }
+
+        const dx = compensatedServerX - predictedPos.x;
+        const dz = compensatedServerZ - predictedPos.z;
         const dist = Math.sqrt(dx * dx + dz * dz);
         
         const isPredicting = predictedMoveTarget !== null || predictedIsDashing || predictedTargetId !== null || predictedThrustTime > 0;
         const serverIsMoving = serverPlayer.actionState === 'moving';
         const serverIsDashing = serverPlayer.isDashing;
+
+        // Check if client and server movement inputs are in sync (heading to the same spot)
+        const moveTargetInSync = 
+          (!predictedMoveTarget && !serverPlayer.moveTarget) ||
+          (predictedMoveTarget && serverPlayer.moveTarget && 
+           Math.abs(predictedMoveTarget.x - serverPlayer.moveTarget.x) < 0.2 && 
+           Math.abs(predictedMoveTarget.z - serverPlayer.moveTarget.z) < 0.2);
+
+        const targetInSync = 
+          (!predictedTargetId && !serverPlayer.targetId) ||
+          (predictedTargetId && serverPlayer.targetId === predictedTargetId);
+
+        const inputInSync = moveTargetInSync && targetInSync;
 
         if (dist > 75) {
           // Hard snap for teleports, recalls, respawns
@@ -2419,17 +2445,13 @@ function animate(): void {
           predictedTargetId = serverPlayer.targetId;
         } else if (predictedIsDashing || serverIsDashing) {
           // No blending at all during dashes (local or server) to prevent jitter/pullback
-        } else if (isPredicting || serverIsMoving) {
-          // Client or server is actively moving. Let the prediction run cleanly.
-          // Reconcile very gently only if the discrepancy is getting large (e.g. > 20)
-          if (dist > 20) {
-            predictedPos.x += dx * 0.05;
-            predictedPos.z += dz * 0.05;
-          }
-        } else {
-          // Both client and server are stopped/idle. Blend the final discrepancy smoothly.
+        } else if (inputInSync) {
+          // Client and server movement inputs are in sync. Smoothly reconcile discrepancy.
           predictedPos.x += dx * 0.15;
           predictedPos.z += dz * 0.15;
+        } else {
+          // Inputs are out of sync (e.g., during latency window after clicking a new spot).
+          // Do not reconcile or pull the client back, letting prediction run cleanly!
         }
 
         // Sync targetId state with server
@@ -2461,8 +2483,13 @@ function animate(): void {
     if (!targetEnt || targetEnt.isDead) {
       predictedTargetId = null;
     } else {
-      const dx = targetEnt.pos.x - predictedPos.x;
-      const dz = targetEnt.pos.z - predictedPos.z;
+      // Use smooth interpolated mesh position if available to avoid 30Hz staircasing
+      const targetMesh = entityMeshes.get(predictedTargetId);
+      const targetX = targetMesh ? targetMesh.position.x : targetEnt.pos.x;
+      const targetZ = targetMesh ? targetMesh.position.z : targetEnt.pos.z;
+
+      const dx = targetX - predictedPos.x;
+      const dz = targetZ - predictedPos.z;
       const dist = Math.sqrt(dx * dx + dz * dz);
       
       const myRadius = ENTITY_STATS['player']?.radius || 4.2;
@@ -2474,7 +2501,7 @@ function animate(): void {
       const isAttackingOnServer = serverPlayer && (serverPlayer.actionState === 'attacking' || serverPlayer.actionState === 'crit_attacking');
 
       if (dist > effectiveRange && !isAttackingOnServer) {
-        predictedMoveTarget = { x: targetEnt.pos.x, y: 0, z: targetEnt.pos.z };
+        predictedMoveTarget = { x: targetX, y: 0, z: targetZ };
         predictedActionState = 'moving';
       } else if (dist <= effectiveRange) {
         // In range: stop moving and face target

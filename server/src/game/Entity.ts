@@ -183,7 +183,8 @@ export class Entity {
       windwalkerQStacks: this.windwalkerQStacks,
       dashedTargets: this.championClass === 'windwalker' ? Object.fromEntries(this.dashedTargets) : undefined,
       attackSpeed: this.attackSpeed,
-      knockupDuration: this.knockupDuration
+      knockupDuration: this.knockupDuration,
+      moveTarget: this.moveTarget ? { ...this.moveTarget } : null
     };
   }
 
