@@ -1896,22 +1896,71 @@ function initInputListeners(): void {
         if (groundPoint) {
           sendCastAbility('E', groundPoint.x, groundPoint.z);
           // Predict dash locally in online mode
-          if (!isOffline && myPlayerId) {
-            const dx = groundPoint.x - predictedPos.x;
-            const dz = groundPoint.z - predictedPos.z;
-            const len = Math.sqrt(dx * dx + dz * dz);
-            if (len > 0) {
-              predictedDashTarget = {
-                x: predictedPos.x + (dx / len) * 50,
-                y: 0,
-                z: predictedPos.z + (dz / len) * 50
-              };
-              predictedIsDashing = true;
-              predictedDashTime = 0.6;
-              predictedMoveTarget = null;
-              predictedTargetId = null;
-              predictedActionState = 'idle';
-              screenShakeIntensity = 1.0;
+          if (!isOffline && myPlayerId && latestState) {
+            const serverPlayer = latestState.entities.find(e => e.id === myPlayerId);
+            const myClass = serverPlayer ? serverPlayer.championClass : 'knight';
+            
+            if (myClass === 'windwalker') {
+              const myTeam = serverPlayer ? serverPlayer.team : 'blue';
+              // Find target enemy near cursor within range
+              let targetEnemy: any = null;
+              let minDist = 18.0;
+              for (const ent of latestState.entities) {
+                if (ent.team !== myTeam && !ent.isDead && ent.type !== 'tower' && ent.type !== 'base') {
+                  const distToCursor = Math.sqrt((ent.pos.x - groundPoint.x) ** 2 + (ent.pos.z - groundPoint.z) ** 2);
+                  if (distToCursor < minDist) {
+                    const distToPlayer = Math.sqrt((ent.pos.x - predictedPos.x) ** 2 + (ent.pos.z - predictedPos.z) ** 2);
+                    if (distToPlayer <= 40) {
+                      minDist = distToCursor;
+                      targetEnemy = ent;
+                    }
+                  }
+                }
+              }
+
+              if (targetEnemy && serverPlayer) {
+                // Check if dashed recently
+                const hasCd = serverPlayer.dashedTargets && (serverPlayer.dashedTargets[targetEnemy.id] !== undefined);
+                if (hasCd) {
+                  showMessage("On Cooldown!", 2000);
+                } else {
+                  const dx = targetEnemy.pos.x - predictedPos.x;
+                  const dz = targetEnemy.pos.z - predictedPos.z;
+                  const dist = Math.sqrt(dx * dx + dz * dz) || 1;
+                  
+                  predictedDashTarget = {
+                    x: targetEnemy.pos.x + (dx / dist) * 8,
+                    y: 0,
+                    z: targetEnemy.pos.z + (dz / dist) * 8
+                  };
+                  predictedIsDashing = true;
+                  predictedDashTime = 0.25; // 0.25s is the correct server dash duration
+                  predictedMoveTarget = null;
+                  predictedTargetId = null;
+                  predictedActionState = 'idle';
+                  screenShakeIntensity = 1.0;
+                }
+              } else {
+                showMessage("Must target enemy!", 2000);
+              }
+            } else {
+              // Free dash for Knight or Ranger
+              const dx = groundPoint.x - predictedPos.x;
+              const dz = groundPoint.z - predictedPos.z;
+              const len = Math.sqrt(dx * dx + dz * dz);
+              if (len > 0) {
+                predictedDashTarget = {
+                  x: predictedPos.x + (dx / len) * 50,
+                  y: 0,
+                  z: predictedPos.z + (dz / len) * 50
+                };
+                predictedIsDashing = true;
+                predictedDashTime = 0.6; // 0.6s is the correct server dash duration for knight/ranger
+                predictedMoveTarget = null;
+                predictedTargetId = null;
+                predictedActionState = 'idle';
+                screenShakeIntensity = 1.0;
+              }
             }
           }
         }
