@@ -154,7 +154,9 @@ class Entity {
             recallTimer: this.recallTimer,
             championClass: this.championClass,
             windwalkerQStacks: this.windwalkerQStacks,
-            dashedTargets: this.championClass === 'windwalker' ? Object.fromEntries(this.dashedTargets) : undefined
+            dashedTargets: this.championClass === 'windwalker' ? Object.fromEntries(this.dashedTargets) : undefined,
+            attackSpeed: this.attackSpeed,
+            knockupDuration: this.knockupDuration
         };
     }
     upgradeAbility(key) {

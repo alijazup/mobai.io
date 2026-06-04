@@ -60,6 +60,8 @@ export interface EntityState {
   championClass: 'knight' | 'ranger' | 'windwalker';
   windwalkerQStacks?: number;
   dashedTargets?: { [targetId: string]: number };
+  attackSpeed: number;
+  knockupDuration: number;
 }
 
 export interface ProjectileState {

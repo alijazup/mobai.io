@@ -49,7 +49,7 @@ class GameEngine {
             newEnt.championClass = championClass;
             if (type === 'bot' || type === 'player') {
                 newEnt.isMelee = championClass !== 'ranger';
-                newEnt.range = championClass === 'knight' ? 8.6 : (championClass === 'windwalker' ? 9.6 : 38.0);
+                newEnt.range = championClass === 'knight' ? 8.6 : (championClass === 'windwalker' ? 7.68 : 38.0);
                 newEnt.maxHp = championClass === 'knight' ? 1200 : (championClass === 'windwalker' ? 1000 : 900);
                 newEnt.hp = newEnt.maxHp;
                 newEnt.damage = championClass === 'knight' ? 110 : (championClass === 'windwalker' ? 95 : 75);
@@ -184,7 +184,7 @@ class GameEngine {
                                     }
                                 }
                             }
-                            this.spawnParticle(ent.pos, isCrit ? 0xe3242b : 0x00ffff, isCrit ? 2.2 : 1.5, false);
+                            this.spawnParticle(ent.pos, isCrit ? 0xe3242b : 0x00ffff, isCrit ? 4.5 : 3.0, false);
                             if (p.projType !== 'tornado') {
                                 hit = true;
                                 break;
@@ -224,7 +224,7 @@ class GameEngine {
                         target.slowTime = 1.0;
                     }
                     // Particle effect on hit
-                    this.spawnParticle(target.pos, p.projType === 'normal' ? 0xf1c40f : 0x00ffff, 1.0, false);
+                    this.spawnParticle(target.pos, p.projType === 'normal' ? 0xf1c40f : 0x00ffff, 2.2, false);
                     // Remove projectile
                     this.projectiles.splice(i, 1);
                 }
@@ -373,7 +373,7 @@ class GameEngine {
             life: 1.0
         });
     }
-    spawnParticle(pos, color, scale, isGroundPing = false) {
+    spawnParticle(pos, color, scale, isGroundPing = false, isRing = false) {
         const partId = Math.random().toString(36).substr(2, 9);
         this.particles.push({
             id: partId,
@@ -381,7 +381,8 @@ class GameEngine {
             color,
             scale,
             isGroundPing,
-            life: 1.0
+            life: 1.0,
+            isRing
         });
     }
     spawnProjectile(source, target, type, cursorX, cursorZ) {
@@ -443,7 +444,7 @@ class GameEngine {
                 critMult += 0.35;
             }
             damageMultiplier = 1.4 * (isTornadoCrit ? critMult : 1.0);
-            speed = 52.5;
+            speed = 36.75;
             isSkillshot = true;
             let tx = 0;
             let tz = 0;
@@ -493,16 +494,9 @@ class GameEngine {
         player.bufferedEQCast = null;
         const circleRange = 11.0;
         let hitAny = false;
-        // Spawn circular wind particles
-        const particleCount = 12;
-        for (let j = 0; j < particleCount; j++) {
-            const angle = (j * Math.PI * 2) / particleCount;
-            this.spawnParticle({
-                x: player.pos.x + Math.sin(angle) * circleRange,
-                y: 5.5,
-                z: player.pos.z + Math.cos(angle) * circleRange
-            }, 0x00f2fe, 1.2, false);
-        }
+        // Spawn a single circular ring particle!
+        this.spawnParticle({ x: player.pos.x, y: 0.2, z: player.pos.z }, 0x00f2fe, circleRange, false, true // isRing = true
+        );
         const isCrit = buffered.isCrit;
         if (buffered.isStormReady) {
             // EQ3 Circular Tornado Knockup!
@@ -518,7 +512,7 @@ class GameEngine {
                         ent.stunTime = 1.2;
                         ent.knockupDuration = 1.2;
                         ent.pos.y = 0;
-                        this.spawnParticle(ent.pos, isCrit ? 0xe3242b : 0x00ffff, isCrit ? 2.0 : 1.5, false);
+                        this.spawnParticle(ent.pos, isCrit ? 0xe3242b : 0x00ffff, isCrit ? 4.0 : 3.0, false);
                         if (isCrit) {
                             this.triggerScreenShake(2.0);
                         }
@@ -545,7 +539,7 @@ class GameEngine {
                         if (isCrit)
                             dmg *= 1.75;
                         ent.takeDamage(dmg, isCrit, this, player);
-                        this.spawnParticle(ent.pos, isCrit ? 0xe3242b : 0x00f2fe, isCrit ? 1.5 : 0.8, false);
+                        this.spawnParticle(ent.pos, isCrit ? 0xe3242b : 0x00f2fe, isCrit ? 3.0 : 2.0, false);
                         if (isCrit) {
                             this.triggerScreenShake(1.5);
                         }
@@ -626,11 +620,11 @@ class GameEngine {
                     // Calculate dynamic Q cooldown and cast time based on Attack Speed
                     const baseAs = 1.45;
                     const bonusAsRatio = Math.max(0, (player.attackSpeed - baseAs) / baseAs);
-                    // Q cooldown scales down from 4.0s based on attack speed, minimum 1.33s
-                    const qCooldown = Math.max(1.33, 4.0 / (1.0 + bonusAsRatio * 1.5));
+                    // Q cooldown scales down from 5.2s based on attack speed, minimum 1.73s (30% increase)
+                    const qCooldown = Math.max(1.73, 5.2 / (1.0 + bonusAsRatio * 1.5));
                     ab.maxCd = qCooldown;
-                    // Q cast time (thrust lock) scales down from 0.25s based on attack speed, minimum 0.12s
-                    const qCastTime = Math.max(0.12, 0.25 / (1.0 + bonusAsRatio * 1.2));
+                    // Q cast time (thrust lock) scales down from 0.325s based on attack speed, minimum 0.156s (30% increase)
+                    const qCastTime = Math.max(0.156, 0.325 / (1.0 + bonusAsRatio * 1.2));
                     const qWindup = qCastTime * 0.2;
                     // Check if Q crits! Q can crit based on player's crit chance!
                     let isCrit = false;
@@ -709,7 +703,7 @@ class GameEngine {
                                                 dmg *= critMult;
                                             }
                                             ent.takeDamage(dmg, isCrit, this, player);
-                                            this.spawnParticle(ent.pos, isCrit ? 0xe3242b : 0x00f2fe, isCrit ? 1.5 : 0.8, false);
+                                            this.spawnParticle(ent.pos, isCrit ? 0xe3242b : 0x00f2fe, isCrit ? 3.0 : 1.8, false);
                                             if (isCrit) {
                                                 this.triggerScreenShake(1.5);
                                             }

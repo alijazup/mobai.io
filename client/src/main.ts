@@ -1806,11 +1806,28 @@ function initInputListeners(): void {
             showMessage("Learn this ability first (Shift+Q or click +)!", 2500);
             return;
           }
+          if (myPlayer.abilities.q.cd > 0) return;
+
+          // Client-side cooldown prediction
+          myPlayer.abilities.q.cd = myPlayer.abilities.q.maxCd || 4.0;
+
           if (myPlayer.championClass === 'ranger' || myPlayer.championClass === 'windwalker') {
             const mouseFakeEvt = { clientX: mouseScreen.x, clientY: mouseScreen.y } as MouseEvent;
             const groundPoint = getCursorGroundPoint(mouseFakeEvt);
             if (groundPoint) {
               sendCastAbility('Q', groundPoint.x, groundPoint.z);
+              // Predict Windwalker Q Cast Lock
+              if (!isOffline && myPlayerId && myPlayer.championClass === 'windwalker' && !predictedIsDashing) {
+                const baseAs = 1.45;
+                const bonusAsRatio = Math.max(0, (myPlayer.attackSpeed - baseAs) / baseAs);
+                const qCastTime = Math.max(0.156, 0.325 / (1.0 + bonusAsRatio * 1.2));
+                predictedThrustTime = qCastTime;
+                predictedActionState = 'thrusting';
+                
+                const dx = groundPoint.x - predictedPos.x;
+                const dz = groundPoint.z - predictedPos.z;
+                predictedRotationY = Math.atan2(dx, dz);
+              }
             } else {
               sendCastAbility('Q');
             }
@@ -1832,11 +1849,24 @@ function initInputListeners(): void {
             showMessage("Learn this ability first (Shift+W or click +)!", 2500);
             return;
           }
+          if (myPlayer.abilities.w.cd > 0) return;
+
+          // Client-side cooldown prediction
+          myPlayer.abilities.w.cd = myPlayer.abilities.w.maxCd || 14.0;
+
           if (myPlayer.championClass === 'ranger' || myPlayer.championClass === 'windwalker') {
             const mouseFakeEvt = { clientX: mouseScreen.x, clientY: mouseScreen.y } as MouseEvent;
             const groundPoint = getCursorGroundPoint(mouseFakeEvt);
             if (groundPoint) {
               sendCastAbility('W', groundPoint.x, groundPoint.z);
+              if (!isOffline && myPlayerId && myPlayer.championClass === 'windwalker') {
+                predictedThrustTime = 0.25;
+                predictedActionState = 'attacking';
+                
+                const dx = groundPoint.x - predictedPos.x;
+                const dz = groundPoint.z - predictedPos.z;
+                predictedRotationY = Math.atan2(dx, dz);
+              }
             } else {
               sendCastAbility('W');
             }
@@ -1858,11 +1888,46 @@ function initInputListeners(): void {
             showMessage("Learn this ability first (Shift+R or click +)!", 2500);
             return;
           }
+          if (myPlayer.abilities.r.cd > 0) return;
+
+          // Client-side cooldown prediction
+          myPlayer.abilities.r.cd = myPlayer.abilities.r.maxCd || 80.0;
+
           if (myPlayer.championClass === 'ranger' || myPlayer.championClass === 'windwalker') {
             const mouseFakeEvt = { clientX: mouseScreen.x, clientY: mouseScreen.y } as MouseEvent;
             const groundPoint = getCursorGroundPoint(mouseFakeEvt);
             if (groundPoint) {
               sendCastAbility('R', groundPoint.x, groundPoint.z);
+              // Predict Windwalker Last Breath (R)
+              if (!isOffline && myPlayerId && myPlayer.championClass === 'windwalker') {
+                let airborneEnemy: any = null;
+                let minDist = 70.0;
+                for (const ent of latestState!.entities) {
+                  if (ent.team !== myPlayer.team && !ent.isDead && (ent.type === 'player' || ent.type === 'bot')) {
+                    if (ent.knockupDuration > 0) {
+                      const dist = Math.sqrt((ent.pos.x - predictedPos.x) ** 2 + (ent.pos.z - predictedPos.z) ** 2);
+                      if (dist < minDist) {
+                        minDist = dist;
+                        airborneEnemy = ent;
+                      }
+                    }
+                  }
+                }
+
+                if (airborneEnemy) {
+                  const targetPos = { x: airborneEnemy.pos.x, z: airborneEnemy.pos.z };
+                  const dx = predictedPos.x - targetPos.x;
+                  const dz = predictedPos.z - targetPos.z;
+                  const len = Math.sqrt(dx * dx + dz * dz) || 1;
+                  predictedPos.x = targetPos.x + (dx / len) * 3;
+                  predictedPos.z = targetPos.z + (dz / len) * 3;
+                  predictedPos.y = 12;
+                  predictedMoveTarget = null;
+                  predictedTargetId = airborneEnemy.id;
+                  predictedActionState = 'crit_attacking';
+                  predictedThrustTime = 1.0;
+                }
+              }
             } else {
               sendCastAbility('R');
             }
@@ -1886,18 +1951,16 @@ function initInputListeners(): void {
             showMessage("Learn this ability first (Shift+E or click +)!", 2500);
             return;
           }
-        }
-        // Simulate click coords on ground
-        const mouseFakeEvt = {
-          clientX: mouseScreen.x,
-          clientY: mouseScreen.y
-        } as MouseEvent;
-        const groundPoint = getCursorGroundPoint(mouseFakeEvt);
-        if (groundPoint) {
-          sendCastAbility('E', groundPoint.x, groundPoint.z);
-          // Predict dash locally in online mode
-          if (!isOffline && myPlayerId && latestState) {
-            const serverPlayer = latestState.entities.find(e => e.id === myPlayerId);
+          if (myPlayer.abilities.e.cd > 0) return;
+          
+          // Simulate click coords on ground
+          const mouseFakeEvt = {
+            clientX: mouseScreen.x,
+            clientY: mouseScreen.y
+          } as MouseEvent;
+          const groundPoint = getCursorGroundPoint(mouseFakeEvt);
+          if (groundPoint) {
+            const serverPlayer = myPlayer;
             const myClass = serverPlayer ? serverPlayer.championClass : 'knight';
             
             if (myClass === 'windwalker') {
@@ -1905,7 +1968,7 @@ function initInputListeners(): void {
               // Find target enemy near cursor within range
               let targetEnemy: any = null;
               let minDist = 18.0;
-              for (const ent of latestState.entities) {
+              for (const ent of latestState!.entities) {
                 if (ent.team !== myTeam && !ent.isDead && ent.type !== 'tower' && ent.type !== 'base') {
                   const distToCursor = Math.sqrt((ent.pos.x - groundPoint.x) ** 2 + (ent.pos.z - groundPoint.z) ** 2);
                   if (distToCursor < minDist) {
@@ -1918,48 +1981,76 @@ function initInputListeners(): void {
                 }
               }
 
+              // Fallback to active auto-attack target if no enemy near cursor
+              if (!targetEnemy && predictedTargetId) {
+                const activeTarget = latestState!.entities.find(e => e.id === predictedTargetId);
+                if (activeTarget && activeTarget.team !== myTeam && !activeTarget.isDead && activeTarget.type !== 'tower' && activeTarget.type !== 'base') {
+                  const distToPlayer = Math.sqrt((activeTarget.pos.x - predictedPos.x) ** 2 + (activeTarget.pos.z - predictedPos.z) ** 2);
+                  if (distToPlayer <= 40) {
+                    targetEnemy = activeTarget;
+                  }
+                }
+              }
+
               if (targetEnemy && serverPlayer) {
                 // Check if dashed recently
                 const hasCd = serverPlayer.dashedTargets && (serverPlayer.dashedTargets[targetEnemy.id] !== undefined);
                 if (hasCd) {
                   showMessage("On Cooldown!", 2000);
+                  return;
                 } else {
-                  const dx = targetEnemy.pos.x - predictedPos.x;
-                  const dz = targetEnemy.pos.z - predictedPos.z;
-                  const dist = Math.sqrt(dx * dx + dz * dz) || 1;
+                  sendCastAbility('E', groundPoint.x, groundPoint.z);
                   
-                  predictedDashTarget = {
-                    x: targetEnemy.pos.x + (dx / dist) * 8,
-                    y: 0,
-                    z: targetEnemy.pos.z + (dz / dist) * 8
-                  };
-                  predictedIsDashing = true;
-                  predictedDashTime = 0.25; // 0.25s is the correct server dash duration
-                  predictedMoveTarget = null;
-                  predictedTargetId = null;
-                  predictedActionState = 'idle';
-                  screenShakeIntensity = 1.0;
+                  // Client-side cooldown prediction
+                  myPlayer.abilities.e.cd = myPlayer.abilities.e.maxCd || 0.5;
+                  if (!myPlayer.dashedTargets) {
+                    myPlayer.dashedTargets = {};
+                  }
+                  myPlayer.dashedTargets[targetEnemy.id] = 8.0 - (myPlayer.abilities.e.rank - 1) * 1.0;
+
+                  if (!isOffline) {
+                    const dx = targetEnemy.pos.x - predictedPos.x;
+                    const dz = targetEnemy.pos.z - predictedPos.z;
+                    const dist = Math.sqrt(dx * dx + dz * dz) || 1;
+                    
+                    predictedDashTarget = {
+                      x: targetEnemy.pos.x + (dx / dist) * 8,
+                      y: 0,
+                      z: targetEnemy.pos.z + (dz / dist) * 8
+                    };
+                    predictedIsDashing = true;
+                    predictedDashTime = 0.25; // 0.25s is the correct server dash duration
+                    predictedMoveTarget = null;
+                    predictedTargetId = null;
+                    predictedActionState = 'idle';
+                    screenShakeIntensity = 1.0;
+                  }
                 }
               } else {
                 showMessage("Must target enemy!", 2000);
               }
             } else {
               // Free dash for Knight or Ranger
-              const dx = groundPoint.x - predictedPos.x;
-              const dz = groundPoint.z - predictedPos.z;
-              const len = Math.sqrt(dx * dx + dz * dz);
-              if (len > 0) {
-                predictedDashTarget = {
-                  x: predictedPos.x + (dx / len) * 50,
-                  y: 0,
-                  z: predictedPos.z + (dz / len) * 50
-                };
-                predictedIsDashing = true;
-                predictedDashTime = 0.6; // 0.6s is the correct server dash duration for knight/ranger
-                predictedMoveTarget = null;
-                predictedTargetId = null;
-                predictedActionState = 'idle';
-                screenShakeIntensity = 1.0;
+              sendCastAbility('E', groundPoint.x, groundPoint.z);
+              myPlayer.abilities.e.cd = myPlayer.abilities.e.maxCd || 9.0;
+              
+              if (!isOffline) {
+                const dx = groundPoint.x - predictedPos.x;
+                const dz = groundPoint.z - predictedPos.z;
+                const len = Math.sqrt(dx * dx + dz * dz);
+                if (len > 0) {
+                  predictedDashTarget = {
+                    x: predictedPos.x + (dx / len) * 50,
+                    y: 0,
+                    z: predictedPos.z + (dz / len) * 50
+                  };
+                  predictedIsDashing = true;
+                  predictedDashTime = 0.6; // 0.6s is the correct server dash duration for knight/ranger
+                  predictedMoveTarget = null;
+                  predictedTargetId = null;
+                  predictedActionState = 'idle';
+                  screenShakeIntensity = 1.0;
+                }
               }
             }
           }
@@ -1968,36 +2059,52 @@ function initInputListeners(): void {
     }
     // Cast D (Heal summoner spell)
     if (e.code === 'KeyD') {
+      const myPlayer = latestState?.entities.find(e => e.id === myPlayerId);
+      if (myPlayer) {
+        if (myPlayer.summoners.d.cd > 0) return;
+        myPlayer.summoners.d.cd = myPlayer.summoners.d.maxCd || 240.0;
+      }
       sendCastAbility('D');
     }
 
     // Recall
     if (e.code === 'KeyB') {
+      const myPlayer = latestState?.entities.find(e => e.id === myPlayerId);
+      if (myPlayer) {
+        if (myPlayer.recallTimer > 0) return;
+        myPlayer.recallTimer = 8.0;
+      }
       sendCastAbility('B');
     }
 
     // Cast F (Flash summoner spell)
     if (e.code === 'KeyF') {
-      const mouseFakeEvt = {
-        clientX: mouseScreen.x,
-        clientY: mouseScreen.y
-      } as MouseEvent;
-      const groundPoint = getCursorGroundPoint(mouseFakeEvt);
-      if (groundPoint) {
-        sendCastAbility('F', groundPoint.x, groundPoint.z);
-        // Predict Flash locally in online mode
-        if (!isOffline && myPlayerId) {
-          const dx = groundPoint.x - predictedPos.x;
-          const dz = groundPoint.z - predictedPos.z;
-          const len = Math.sqrt(dx * dx + dz * dz) || 1;
-          const flashDist = Math.min(len, 35);
-          const targetX = predictedPos.x + (dx / len) * flashDist;
-          const targetZ = predictedPos.z + (dz / len) * flashDist;
-          const limitX = 32.5 - 4.2 - 0.2;
-          predictedPos.x = Math.max(-limitX, Math.min(limitX, targetX));
-          predictedPos.z = targetZ;
-          predictedMoveTarget = null;
-          predictedTargetId = null;
+      const myPlayer = latestState?.entities.find(e => e.id === myPlayerId);
+      if (myPlayer) {
+        if (myPlayer.summoners.f.cd > 0) return;
+        
+        const mouseFakeEvt = {
+          clientX: mouseScreen.x,
+          clientY: mouseScreen.y
+        } as MouseEvent;
+        const groundPoint = getCursorGroundPoint(mouseFakeEvt);
+        if (groundPoint) {
+          sendCastAbility('F', groundPoint.x, groundPoint.z);
+          myPlayer.summoners.f.cd = myPlayer.summoners.f.maxCd || 300.0;
+          // Predict Flash locally in online mode
+          if (!isOffline && myPlayerId) {
+            const dx = groundPoint.x - predictedPos.x;
+            const dz = groundPoint.z - predictedPos.z;
+            const len = Math.sqrt(dx * dx + dz * dz) || 1;
+            const flashDist = Math.min(len, 35);
+            const targetX = predictedPos.x + (dx / len) * flashDist;
+            const targetZ = predictedPos.z + (dz / len) * flashDist;
+            const limitX = 32.5 - 4.2 - 0.2;
+            predictedPos.x = Math.max(-limitX, Math.min(limitX, targetX));
+            predictedPos.z = targetZ;
+            predictedMoveTarget = null;
+            predictedTargetId = null;
+          }
         }
       }
     }
@@ -2078,6 +2185,7 @@ let predictedIsDashing = false;
 let predictedDashTarget: { x: number; y: number; z: number } | null = null;
 let predictedDashTime = 0;
 let predictedTargetId: string | null = null;
+let predictedThrustTime = 0;
 let inputListenersInitializedVar: boolean = false; // dummy or ignored, settingsOpen is below
 
 let settingsOpen = false;
@@ -2140,6 +2248,7 @@ function exitActiveGame(): void {
   predictedDashTarget = null;
   predictedDashTime = 0;
   predictedTargetId = null;
+  predictedThrustTime = 0;
 
   // 4. Reset UI and camera
   showHomeScreen();
@@ -2261,9 +2370,9 @@ function animate(): void {
 
       predictedSpeed = serverPlayer.speed;
       isDead = serverPlayer.isDead;
-      isControlLocked = serverPlayer.stunTime > 0 || serverPlayer.actionState === 'thrusting';
+      isControlLocked = serverPlayer.stunTime > 0; // only stun locks position, Q cast is predicted locally
 
-      // Overrides (death, stuns, or casting thrust Q)
+      // Overrides (death, stuns)
       if (isDead) {
         predictedPos.x = serverPlayer.pos.x;
         predictedPos.z = serverPlayer.pos.z;
@@ -2283,26 +2392,36 @@ function animate(): void {
         const dz = serverPlayer.pos.z - predictedPos.z;
         const dist = Math.sqrt(dx * dx + dz * dz);
         
-        if (dist > 45) {
-          // Hard snap (large discrepancy like teleport or respawn)
+        const isPredicting = predictedMoveTarget !== null || predictedIsDashing || predictedTargetId !== null || predictedThrustTime > 0;
+        const serverIsMoving = serverPlayer.actionState === 'moving';
+        const serverIsDashing = serverPlayer.isDashing;
+
+        if (dist > 75) {
+          // Hard snap for teleports, recalls, respawns
           predictedPos.x = serverPlayer.pos.x;
           predictedPos.z = serverPlayer.pos.z;
           predictedIsDashing = serverPlayer.isDashing;
-          predictedDashTarget = null;
-          predictedDashTime = 0;
-          predictedTargetId = serverPlayer.targetId;
-        } else {
-          // Determine if we should reconcile (blend) with the server position.
-          const isPredicting = predictedMoveTarget !== null || predictedIsDashing || predictedTargetId !== null;
-          const serverIsMoving = serverPlayer.actionState === 'moving';
-
-          if ((isPredicting || serverIsMoving) && dist <= 35) {
-            // Do not blend, let linear movement/prediction run cleanly
+          if (predictedIsDashing && serverPlayer.dashTarget) {
+            predictedDashTarget = { ...serverPlayer.dashTarget };
+            predictedDashTime = serverPlayer.dashTime;
           } else {
-            // Reconcile/blend smoothly
-            predictedPos.x += dx * 0.25;
-            predictedPos.z += dz * 0.25;
+            predictedDashTarget = null;
+            predictedDashTime = 0;
           }
+          predictedTargetId = serverPlayer.targetId;
+        } else if (predictedIsDashing || serverIsDashing) {
+          // No blending at all during dashes (local or server) to prevent jitter/pullback
+        } else if (isPredicting || serverIsMoving) {
+          // Client or server is actively moving. Let the prediction run cleanly.
+          // Reconcile very gently only if the discrepancy is getting large (e.g. > 20)
+          if (dist > 20) {
+            predictedPos.x += dx * 0.05;
+            predictedPos.z += dz * 0.05;
+          }
+        } else {
+          // Both client and server are stopped/idle. Blend the final discrepancy smoothly.
+          predictedPos.x += dx * 0.15;
+          predictedPos.z += dz * 0.15;
         }
 
         // Sync targetId state with server
@@ -2318,7 +2437,7 @@ function animate(): void {
         }
 
         // Sync action state if we aren't overriding locally with movement
-        if (!predictedMoveTarget && !predictedIsDashing && !predictedTargetId) {
+        if (!predictedMoveTarget && !predictedIsDashing && !predictedTargetId && predictedThrustTime <= 0) {
           predictedActionState = serverPlayer.actionState;
           if (predictedActionState === 'attacking' || predictedActionState === 'crit_attacking') {
             predictedRotationY = serverPlayer.rotationY;
@@ -2343,10 +2462,13 @@ function animate(): void {
       const myRange = (serverPlayer && serverPlayer.range) || 13.5;
       const effectiveRange = myRange + myRadius + targetRadius;
       
-      if (dist > effectiveRange) {
+      // Do not start chasing if we are currently locked in an attack animation on the server
+      const isAttackingOnServer = serverPlayer && (serverPlayer.actionState === 'attacking' || serverPlayer.actionState === 'crit_attacking');
+
+      if (dist > effectiveRange && !isAttackingOnServer) {
         predictedMoveTarget = { x: targetEnt.pos.x, y: 0, z: targetEnt.pos.z };
         predictedActionState = 'moving';
-      } else {
+      } else if (dist <= effectiveRange) {
         // In range: stop moving and face target
         predictedMoveTarget = null;
         predictedActionState = 'attacking';
@@ -2357,7 +2479,12 @@ function animate(): void {
 
   // Local simulation step
   if (!isDead && !isControlLocked) {
-    if (predictedIsDashing && predictedDashTarget) {
+    if (predictedThrustTime > 0) {
+      predictedThrustTime -= dt;
+      if (predictedThrustTime <= 0) {
+        predictedActionState = 'idle';
+      }
+    } else if (predictedIsDashing && predictedDashTarget) {
       predictedDashTime -= dt;
       predictedRotationY += 25 * dt;
       const dx = predictedDashTarget.x - predictedPos.x;

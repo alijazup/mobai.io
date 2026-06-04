@@ -10,14 +10,14 @@ exports.ENTITY_STATS = {
         maxHp: 1200,
         damage: 110,
         range: 8.6,
-        speed: 32,
+        speed: 22.4,
         radius: 4.2
     },
     bot: {
         maxHp: 900,
         damage: 75,
         range: 38,
-        speed: 23,
+        speed: 16.1,
         radius: 4.2
     },
     minion: {

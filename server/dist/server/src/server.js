@@ -485,7 +485,7 @@ setInterval(() => {
 app.get('*', (req, res) => {
     res.sendFile(path_1.default.join(process.cwd(), '../client/dist/index.html'));
 });
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 7860;
 httpServer.listen(PORT, () => {
     console.log(`Server pokrenut na http://localhost:${PORT}`);
 });
