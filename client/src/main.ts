@@ -1722,7 +1722,10 @@ function processRightClickInput(clientX: number, clientY: number, isInitialPress
   }
 }
 
+let inputListenersInitialized = false;
 function initInputListeners(): void {
+  if (inputListenersInitialized) return;
+  inputListenersInitialized = true;
   // Prevent browser context menu
   window.addEventListener('contextmenu', (e) => {
     e.preventDefault();
@@ -2026,6 +2029,7 @@ let predictedIsDashing = false;
 let predictedDashTarget: { x: number; y: number; z: number } | null = null;
 let predictedDashTime = 0;
 let predictedTargetId: string | null = null;
+let inputListenersInitializedVar: boolean = false; // dummy or ignored, settingsOpen is below
 
 let settingsOpen = false;
 let showFpsCounter = false;
@@ -2193,8 +2197,12 @@ function animate(): void {
   }
 
   // --- Client-Side Prediction for Online Mode ---
+  let isDead = false;
+  let isControlLocked = false;
+  let serverPlayer: any = null;
+
   if (!isOffline && myPlayerId && latestState) {
-    const serverPlayer = latestState.entities.find(e => e.id === myPlayerId);
+    serverPlayer = latestState.entities.find(e => e.id === myPlayerId);
     if (serverPlayer) {
       // Initialize prediction coordinates if not done yet
       if (predictedPos.x === 0 && predictedPos.z === 0) {
@@ -2203,13 +2211,21 @@ function animate(): void {
       }
 
       predictedSpeed = serverPlayer.speed;
+      isDead = serverPlayer.isDead;
+      isControlLocked = serverPlayer.stunTime > 0 || serverPlayer.actionState === 'thrusting';
 
       // Overrides (death, stuns, or casting thrust Q)
-      if (serverPlayer.isDead || serverPlayer.stunTime > 0 || serverPlayer.actionState === 'thrusting') {
+      if (isDead) {
         predictedPos.x = serverPlayer.pos.x;
         predictedPos.z = serverPlayer.pos.z;
         predictedMoveTarget = null;
         predictedTargetId = null;
+        predictedIsDashing = false;
+        predictedActionState = 'idle';
+      } else if (isControlLocked) {
+        // Snap predicted position to match the server cast/stun location exactly
+        predictedPos.x = serverPlayer.pos.x;
+        predictedPos.z = serverPlayer.pos.z;
         predictedIsDashing = false;
         predictedActionState = serverPlayer.actionState;
       } else {
@@ -2228,10 +2244,6 @@ function animate(): void {
           predictedTargetId = serverPlayer.targetId;
         } else {
           // Determine if we should reconcile (blend) with the server position.
-          // We do NOT blend if:
-          // 1. We are actively predicting a local movement/dash, AND the discrepancy is within safe bounds.
-          // 2. The server is still in 'moving' state (catching up to our target), AND the discrepancy is within safe bounds.
-          // This prevents "starting drag" and "stopping slide-back", ensuring perfectly linear constant speed.
           const isPredicting = predictedMoveTarget !== null || predictedIsDashing || predictedTargetId !== null;
           const serverIsMoving = serverPlayer.actionState === 'moving';
 
@@ -2265,35 +2277,37 @@ function animate(): void {
         }
       }
     }
+  }
 
-    // Local target tracking simulation
-    if (predictedTargetId && latestState) {
-      const targetEnt = latestState.entities.find(e => e.id === predictedTargetId);
-      if (!targetEnt || targetEnt.isDead) {
-        predictedTargetId = null;
+  // Local target tracking simulation
+  if (predictedTargetId && latestState && !isDead && !isControlLocked) {
+    const targetEnt = latestState.entities.find(e => e.id === predictedTargetId);
+    if (!targetEnt || targetEnt.isDead) {
+      predictedTargetId = null;
+    } else {
+      const dx = targetEnt.pos.x - predictedPos.x;
+      const dz = targetEnt.pos.z - predictedPos.z;
+      const dist = Math.sqrt(dx * dx + dz * dz);
+      
+      const myRadius = ENTITY_STATS['player']?.radius || 4.2;
+      const targetRadius = ENTITY_STATS[targetEnt.type]?.radius || 3.8;
+      const myRange = (serverPlayer && serverPlayer.range) || 13.5;
+      const effectiveRange = myRange + myRadius + targetRadius;
+      
+      if (dist > effectiveRange) {
+        predictedMoveTarget = { x: targetEnt.pos.x, y: 0, z: targetEnt.pos.z };
+        predictedActionState = 'moving';
       } else {
-        const dx = targetEnt.pos.x - predictedPos.x;
-        const dz = targetEnt.pos.z - predictedPos.z;
-        const dist = Math.sqrt(dx * dx + dz * dz);
-        
-        const myRadius = ENTITY_STATS['player']?.radius || 4.2;
-        const targetRadius = ENTITY_STATS[targetEnt.type]?.radius || 3.8;
-        const myRange = (serverPlayer && serverPlayer.range) || 13.5;
-        const effectiveRange = myRange + myRadius + targetRadius;
-        
-        if (dist > effectiveRange) {
-          predictedMoveTarget = { x: targetEnt.pos.x, y: 0, z: targetEnt.pos.z };
-          predictedActionState = 'moving';
-        } else {
-          // In range: stop moving and face target
-          predictedMoveTarget = null;
-          predictedActionState = 'attacking';
-          predictedRotationY = Math.atan2(dx, dz);
-        }
+        // In range: stop moving and face target
+        predictedMoveTarget = null;
+        predictedActionState = 'attacking';
+        predictedRotationY = Math.atan2(dx, dz);
       }
     }
+  }
 
-    // Local simulation step
+  // Local simulation step
+  if (!isDead && !isControlLocked) {
     if (predictedIsDashing && predictedDashTarget) {
       predictedDashTime -= dt;
       predictedRotationY += 25 * dt;

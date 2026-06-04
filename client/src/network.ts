@@ -40,7 +40,7 @@ export interface Snapshot {
 // Keep the last 15 snapshots for interpolation
 const snapshotBuffer: Snapshot[] = [];
 const SERVER_TICK_MS = 1000 / TICK_RATE; // ~33.3ms
-const INTERP_DELAY_MS = 50; // Render 50ms behind (~1.5 ticks) for smooth buffer absorption without lag
+const INTERP_DELAY_MS = 90; // Render 90ms behind (~2.7 ticks) for smooth buffer absorption without lag
 
 export let clientRenderTime: number | null = null;
 
