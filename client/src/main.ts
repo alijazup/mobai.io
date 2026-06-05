@@ -2497,10 +2497,27 @@ function animate(): void {
         } else if (inputInSync) {
           // Client and server movement inputs are in sync. Smoothly reconcile discrepancy.
           // Continuous, deadzone-free reconciliation blending to eliminate jitter/stops slide
-          const blendFactor = 10.0; // Higher = faster correction, lower = smoother. 10.0 is optimal.
-          const actualBlend = 1.0 - Math.exp(-blendFactor * dt);
-          predictedPos.x += dx * actualBlend;
-          predictedPos.z += dz * actualBlend;
+          const isPlayerMoving = predictedActionState === 'moving';
+          let blendFactor = 10.0; // Default fast blend when stopped
+
+          if (isPlayerMoving) {
+            if (dist < 4.0) {
+              // Very small discrepancy while moving: do not reconcile at all to keep movement 100% smooth
+              blendFactor = 0.0;
+            } else if (dist < 15.0) {
+              // Medium discrepancy: reconcile very gently to filter out high-frequency jitter
+              blendFactor = 0.8;
+            } else {
+              // Large discrepancy: reconcile faster to catch up
+              blendFactor = 3.0;
+            }
+          }
+
+          if (blendFactor > 0) {
+            const actualBlend = 1.0 - Math.exp(-blendFactor * dt);
+            predictedPos.x += dx * actualBlend;
+            predictedPos.z += dz * actualBlend;
+          }
         } else {
           // Inputs are out of sync (e.g., during latency window after clicking a new spot).
           // Do not reconcile or pull the client back, letting prediction run cleanly!
@@ -3766,7 +3783,18 @@ function animate(): void {
     // Follow the interpolated mesh position for smooth camera
     const myMesh = entityMeshes.get(myPlayer.id);
     if (myMesh) {
-      cameraTarget.set(myMesh.position.x, 0, myMesh.position.z);
+      const targetX = myMesh.position.x;
+      const targetZ = myMesh.position.z;
+      const camDist = Math.sqrt((cameraTarget.x - targetX) ** 2 + (cameraTarget.z - targetZ) ** 2);
+      if (camDist > 30) {
+        // Instant snap for teleports, recalls, respawns
+        cameraTarget.set(targetX, 0, targetZ);
+      } else {
+        // Smoothly lerp camera to follow mesh to completely eliminate screen micro-vibrations
+        cameraTarget.x = THREE.MathUtils.lerp(cameraTarget.x, targetX, 1.0 - Math.exp(-15 * dt));
+        cameraTarget.z = THREE.MathUtils.lerp(cameraTarget.z, targetZ, 1.0 - Math.exp(-15 * dt));
+        cameraTarget.y = 0;
+      }
     } else {
       cameraTarget.set(myPlayer.pos.x, myPlayer.pos.y, myPlayer.pos.z);
     }
