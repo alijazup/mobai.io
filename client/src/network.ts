@@ -129,7 +129,8 @@ export function connectToServer(): Promise<string> {
     });
 
     socket.on('pongTest', (data: { timestamp: number }) => {
-      pingMs = Date.now() - data.timestamp;
+      const sample = Date.now() - data.timestamp;
+      pingMs = pingMs === 0 ? sample : pingMs * 0.7 + sample * 0.3;
     });
 
     const pingInterval = setInterval(() => {

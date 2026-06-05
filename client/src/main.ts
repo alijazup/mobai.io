@@ -2447,8 +2447,24 @@ function animate(): void {
           // No blending at all during dashes (local or server) to prevent jitter/pullback
         } else if (inputInSync) {
           // Client and server movement inputs are in sync. Smoothly reconcile discrepancy.
-          predictedPos.x += dx * 0.15;
-          predictedPos.z += dz * 0.15;
+          const isMoving = predictedMoveTarget !== null || serverPlayer.actionState === 'moving';
+          if (isMoving) {
+            // Apply deadzone blending during active movement to eliminate 30Hz/jitter stutters
+            const deadzone = 1.5;
+            const maxTransition = 5.0; // transition window
+            if (dist > deadzone) {
+              const blendWeight = Math.min(1.0, (dist - deadzone) / maxTransition);
+              const baseBlend = 1.0 - Math.exp(-6.0 * dt);
+              const actualBlend = baseBlend * blendWeight;
+              predictedPos.x += dx * actualBlend;
+              predictedPos.z += dz * actualBlend;
+            }
+          } else {
+            // When stopped/idle, blend fully to 0 discrepancy using a gentle frame-rate independent factor
+            const baseBlend = 1.0 - Math.exp(-6.0 * dt);
+            predictedPos.x += dx * baseBlend;
+            predictedPos.z += dz * baseBlend;
+          }
         } else {
           // Inputs are out of sync (e.g., during latency window after clicking a new spot).
           // Do not reconcile or pull the client back, letting prediction run cleanly!
@@ -3195,12 +3211,12 @@ function animate(): void {
           }
         }
 
-        // Apply vertical position (elevation height) from server state
+        // Apply vertical position (elevation height) from server state, smoothly interpolated to prevent 30Hz staircasing
         if (ent.pos.y > 0) {
-          mesh.position.y = ent.pos.y;
+          mesh.position.y = THREE.MathUtils.lerp(mesh.position.y, ent.pos.y, 25 * dt);
         } else {
-          if (!isDashingToUse && actionStateToUse !== 'attacking' && actionStateToUse !== 'crit_attacking' && actionStateToUse !== 'thrusting') {
-            mesh.position.y = 0;
+          if (!isDashingToUse && actionStateToUse !== 'attacking' && actionStateToUse !== 'crit_attacking' && actionStateToUse !== 'thrusting' && actionStateToUse !== 'moving') {
+            mesh.position.y = THREE.MathUtils.lerp(mesh.position.y, 0, 25 * dt);
           }
         }
 
