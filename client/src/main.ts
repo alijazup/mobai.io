@@ -29,7 +29,8 @@ import {
   resetNetworkState,
   latestLobbyState,
   setLatestLobbyState,
-  pingMs
+  pingMs,
+  lastStateReceivedTime
 } from './network';
 import { GameEngine } from '../../server/src/game/GameEngine';
 import {
@@ -2396,17 +2397,65 @@ function animate(): void {
         predictedActionState = serverPlayer.actionState;
       } else {
         // Latency compensation for reconciliation:
-        // Estimate where the server player is *right now* based on one-way latency.
+        // Estimate where the server player is *right now* based on network delay and time elapsed since last tick update.
         let compensatedServerX = serverPlayer.pos.x;
         let compensatedServerZ = serverPlayer.pos.z;
 
         if (serverPlayer.actionState === 'moving' && !serverPlayer.isDashing) {
           const oneWayDelay = (pingMs / 2) / 1000; // in seconds
-          const advanceDist = serverPlayer.speed * Math.min(oneWayDelay, 0.25); // cap compensation at 250ms
-          const dirX = Math.sin(serverPlayer.rotationY);
-          const dirZ = Math.cos(serverPlayer.rotationY);
-          compensatedServerX += dirX * advanceDist;
-          compensatedServerZ += dirZ * advanceDist;
+          const timeSinceSnapshot = (performance.now() - lastStateReceivedTime) / 1000;
+          const totalTimeElapsed = Math.min(oneWayDelay + timeSinceSnapshot, 0.3); // cap at 300ms to avoid wild extrapolation
+
+          if (serverPlayer.moveTarget) {
+            let curX = serverPlayer.pos.x;
+            let curZ = serverPlayer.pos.z;
+            const destX = serverPlayer.moveTarget.x;
+            const destZ = serverPlayer.moveTarget.z;
+
+            const dx = destX - curX;
+            const dz = destZ - curZ;
+            const dist = Math.sqrt(dx * dx + dz * dz);
+            const maxMoveDist = serverPlayer.speed * totalTimeElapsed;
+
+            if (dist <= maxMoveDist) {
+              compensatedServerX = destX;
+              compensatedServerZ = destZ;
+            } else {
+              // Replicate the server's rotation-based movement
+              const steps = 3;
+              const stepDt = totalTimeElapsed / steps;
+              let simRot = serverPlayer.rotationY;
+
+              for (let i = 0; i < steps; i++) {
+                const sDx = destX - curX;
+                const sDz = destZ - curZ;
+                const sDist = Math.sqrt(sDx * sDx + sDz * sDz);
+                if (sDist <= 1.0) {
+                  curX = destX;
+                  curZ = destZ;
+                  break;
+                }
+                const targetRotY = Math.atan2(sDx, sDz);
+                let rotDiff = targetRotY - simRot;
+                while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
+                while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
+                simRot += rotDiff * (1.0 - Math.exp(-15 * stepDt));
+
+                const moveX = Math.sin(simRot);
+                const moveZ = Math.cos(simRot);
+                const step = serverPlayer.speed * stepDt;
+                curX += moveX * step;
+                curZ += moveZ * step;
+              }
+              compensatedServerX = curX;
+              compensatedServerZ = curZ;
+            }
+          } else {
+            // Extrapolate in current rotation direction
+            const moveDist = serverPlayer.speed * totalTimeElapsed;
+            compensatedServerX += Math.sin(serverPlayer.rotationY) * moveDist;
+            compensatedServerZ += Math.cos(serverPlayer.rotationY) * moveDist;
+          }
         }
 
         const dx = compensatedServerX - predictedPos.x;
@@ -2447,24 +2496,11 @@ function animate(): void {
           // No blending at all during dashes (local or server) to prevent jitter/pullback
         } else if (inputInSync) {
           // Client and server movement inputs are in sync. Smoothly reconcile discrepancy.
-          const isMoving = predictedMoveTarget !== null || serverPlayer.actionState === 'moving';
-          if (isMoving) {
-            // Apply deadzone blending during active movement to eliminate 30Hz/jitter stutters
-            const deadzone = 1.5;
-            const maxTransition = 5.0; // transition window
-            if (dist > deadzone) {
-              const blendWeight = Math.min(1.0, (dist - deadzone) / maxTransition);
-              const baseBlend = 1.0 - Math.exp(-6.0 * dt);
-              const actualBlend = baseBlend * blendWeight;
-              predictedPos.x += dx * actualBlend;
-              predictedPos.z += dz * actualBlend;
-            }
-          } else {
-            // When stopped/idle, blend fully to 0 discrepancy using a gentle frame-rate independent factor
-            const baseBlend = 1.0 - Math.exp(-6.0 * dt);
-            predictedPos.x += dx * baseBlend;
-            predictedPos.z += dz * baseBlend;
-          }
+          // Continuous, deadzone-free reconciliation blending to eliminate jitter/stops slide
+          const blendFactor = 10.0; // Higher = faster correction, lower = smoother. 10.0 is optimal.
+          const actualBlend = 1.0 - Math.exp(-blendFactor * dt);
+          predictedPos.x += dx * actualBlend;
+          predictedPos.z += dz * actualBlend;
         } else {
           // Inputs are out of sync (e.g., during latency window after clicking a new spot).
           // Do not reconcile or pull the client back, letting prediction run cleanly!
@@ -2590,7 +2626,7 @@ function animate(): void {
         let rotDiff = targetRotY - predictedRotationY;
         while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
         while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
-        predictedRotationY += rotDiff * Math.min(1, dt * 15);
+        predictedRotationY += rotDiff * (1.0 - Math.exp(-15 * dt));
 
         const moveX = Math.sin(predictedRotationY);
         const moveZ = Math.cos(predictedRotationY);
@@ -2783,7 +2819,7 @@ function animate(): void {
       let rotDiff = targetRotY - mesh.rotation.y;
       while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
       while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
-      mesh.rotation.y += rotDiff * Math.min(1, dt * 15);
+      mesh.rotation.y += rotDiff * (1.0 - Math.exp(-15 * dt));
 
       // Update Selection Rings (Targeting / Hovering)
       const selectionRing = mesh.getObjectByName('selectionRing') as THREE.Mesh;

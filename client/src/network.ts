@@ -19,6 +19,7 @@ export function setLatestState(state: GameStateUpdate | null): void {
 export let isOffline = false;
 export let localEngine: GameEngine | null = null;
 export let pingMs = 0;
+export let lastStateReceivedTime = performance.now();
 
 export function setOffline(val: boolean): void {
   isOffline = val;
@@ -171,6 +172,7 @@ export function connectToServer(): Promise<string> {
 
     socket.on('stateUpdate', (state: GameStateUpdate) => {
       latestState = state;
+      lastStateReceivedTime = performance.now();
       
       snapshotBuffer.push({
         state,
@@ -433,4 +435,5 @@ export function resetNetworkState(): void {
   setMyPlayerId(null);
   snapshotBuffer.length = 0;
   clientRenderTime = null;
+  lastStateReceivedTime = performance.now();
 }

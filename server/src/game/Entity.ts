@@ -1069,7 +1069,7 @@ export class Entity {
       let rotDiff = targetRotY - this.rotationY;
       while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
       while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
-      this.rotationY += rotDiff * Math.min(1, dt * 15);
+      this.rotationY += rotDiff * (1.0 - Math.exp(-15 * dt));
 
       // Smooth direction vector based on current rotation
       const moveX = Math.sin(this.rotationY);
