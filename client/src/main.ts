@@ -1567,17 +1567,15 @@ function createEntityMesh(state: EntityState): THREE.Group {
         return;
       }
 
-      const outlineGeo = child.geometry.clone();
-      const outlineMat = new THREE.MeshBasicMaterial({
+      const edgesGeo = new THREE.EdgesGeometry(child.geometry);
+      const outlineMat = new THREE.LineBasicMaterial({
         color: 0xff3333,
-        wireframe: true,
         transparent: true,
         opacity: 0.8,
         blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
         depthWrite: false
       });
-      const outlineMesh = new THREE.Mesh(outlineGeo, outlineMat);
+      const outlineMesh = new THREE.LineSegments(edgesGeo, outlineMat);
       outlineMesh.name = 'meshOutline';
       // Scale it up slightly so it envelopes the mesh.
       outlineMesh.scale.set(1.08, 1.08, 1.08); 
@@ -2938,11 +2936,12 @@ function animate(): void {
 
       // Update all component wireframe outlines
       mesh.traverse(child => {
-        if (child instanceof THREE.Mesh && child.name === 'meshOutline') {
+        if (child.name === 'meshOutline') {
           child.visible = isHighlighted;
-          if (isHighlighted && child.material && !Array.isArray(child.material)) {
-            (child.material as THREE.MeshBasicMaterial).color.setHex(highlightColor);
-            (child.material as THREE.MeshBasicMaterial).opacity = isTargeted ? 0.9 : 0.65;
+          const material = (child as any).material;
+          if (isHighlighted && material && !Array.isArray(material)) {
+            material.color.setHex(highlightColor);
+            material.opacity = isTargeted ? 0.9 : 0.65;
           }
         }
       });
