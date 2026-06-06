@@ -574,6 +574,8 @@ function initEnvironment(): void {
 
 // --- Tracking Meshes ---
 let hoveredEntId: string | null = null;
+let mobaCursorElement: HTMLElement | null = null;
+let mobaCursorPathElement: SVGPathElement | null = null;
 const entityMeshes = new Map<string, THREE.Group>();
 const entityHpBars = new Map<string, HTMLDivElement>();
 const projectileMeshes = new Map<string, THREE.Object3D>();
@@ -1549,6 +1551,40 @@ function createEntityMesh(state: EntityState): THREE.Group {
     group.add(eCooldownRing);
   }
 
+  // --- Holographic Hover Outline ---
+  let outlineRadius = radius;
+  let outlineHeight = 8.8;
+
+  if (state.type === 'player' || state.type === 'bot') {
+    outlineRadius = 4.2 * 1.15;
+    outlineHeight = 8.8 * 1.1;
+  } else if (state.type === 'minion') {
+    outlineRadius = 3.8 * 1.15;
+    outlineHeight = 5.5 * 1.1;
+  } else if (state.type === 'tower') {
+    outlineRadius = 10.0;
+    outlineHeight = 26.0;
+  } else if (state.type === 'base') {
+    outlineRadius = 17.0;
+    outlineHeight = 18.0;
+  }
+
+  const outlineGeo = new THREE.CylinderGeometry(outlineRadius, outlineRadius, outlineHeight, 8, 2, true);
+  const outlineMat = new THREE.MeshBasicMaterial({
+    color: 0xff3333,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.2,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const hoverOutline = new THREE.Mesh(outlineGeo, outlineMat);
+  hoverOutline.position.y = outlineHeight / 2;
+  hoverOutline.name = 'hoverOutline';
+  hoverOutline.visible = false;
+  group.add(hoverOutline);
+
   // Set references
   const defaultWeaponPos = weapon ? weapon.position.clone() : null;
   meshAnimRefs.set(state.id, { bodyGroup, leftLeg, rightLeg, leftArm, rightArm, weapon, defaultWeaponPos });
@@ -1729,6 +1765,12 @@ let inputListenersInitialized = false;
 function initInputListeners(): void {
   if (inputListenersInitialized) return;
   inputListenersInitialized = true;
+
+  // Initialize custom cursor elements
+  mobaCursorElement = document.getElementById('moba-cursor');
+  mobaCursorPathElement = document.getElementById('moba-cursor-path') as any;
+  document.body.classList.add('custom-cursor-active');
+
   // Prevent browser context menu
   window.addEventListener('contextmenu', (e) => {
     e.preventDefault();
@@ -1758,6 +1800,10 @@ function initInputListeners(): void {
   window.addEventListener('mousemove', (e) => {
     mouseScreen.x = e.clientX;
     mouseScreen.y = e.clientY;
+    if (mobaCursorElement) {
+      mobaCursorElement.style.left = `${e.clientX}px`;
+      mobaCursorElement.style.top = `${e.clientY}px`;
+    }
   });
 
   // Keys inputs
@@ -2713,6 +2759,9 @@ function animate(): void {
   let isHoveringEnemy = false;
   hoveredEntId = null;
   if (latestState) {
+    const myPlayerInfo = latestState.entities.find(e => e.id === myPlayerId || e.id === 'local-player');
+    const myPlayerTeam = myPlayerInfo ? myPlayerInfo.team : 'blue';
+
     mouse.x = (mouseScreen.x / window.innerWidth) * 2 - 1;
     mouse.y = -(mouseScreen.y / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(mouse, camera);
@@ -2738,7 +2787,7 @@ function animate(): void {
         const ent = latestState.entities.find(e => e.id === entId);
         if (ent && !ent.isDead) {
           hoveredEntId = entId;
-          if (ent.team !== 'blue') {
+          if (ent.team !== myPlayerTeam && ent.id !== myPlayerId) {
             isHoveringEnemy = true;
           }
           break;
@@ -2746,7 +2795,20 @@ function animate(): void {
       }
     }
   }
-  document.body.style.cursor = isHoveringEnemy ? 'crosshair' : 'default';
+
+  // Update reactive custom cursor color
+  if (mobaCursorPathElement) {
+    if (isHoveringEnemy) {
+      mobaCursorPathElement.setAttribute('fill', '#ff2a2a'); // Crimson red for enemies
+      mobaCursorPathElement.setAttribute('stroke', '#ffffff');
+    } else if (hoveredEntId && hoveredEntId !== myPlayerId) {
+      mobaCursorPathElement.setAttribute('fill', '#2ecc71'); // Lime green for allies
+      mobaCursorPathElement.setAttribute('stroke', '#ffffff');
+    } else {
+      mobaCursorPathElement.setAttribute('fill', '#00f2fe'); // Bright cyan default
+      mobaCursorPathElement.setAttribute('stroke', '#f1c40f');
+    }
+  }
 
   // Handle client updates from latest received server state
   if (latestState) {
@@ -2858,30 +2920,70 @@ function animate(): void {
       while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
       mesh.rotation.y += rotDiff * (1.0 - Math.exp(-15 * dt));
 
-      // Update Selection Rings (Targeting / Hovering)
+      // Update Selection Rings, Holographic Outline, and Emissive Highlights (Targeting / Hovering)
       const selectionRing = mesh.getObjectByName('selectionRing') as THREE.Mesh;
+      const hoverOutline = mesh.getObjectByName('hoverOutline') as THREE.Mesh;
       const myPlayer = latestState.entities.find(e => e.id === myPlayerId);
-      if (selectionRing) {
-        const isTargeted = myPlayer?.targetId === ent.id;
-        const isHovered = hoveredEntId === ent.id;
 
+      const isTargeted = myPlayer?.targetId === ent.id;
+      const isHovered = hoveredEntId === ent.id && ent.id !== myPlayerId;
+      const isHighlighted = isTargeted || isHovered;
+      const highlightColor = isTargeted ? 0xff3333 : (ent.team === 'blue' ? 0x2ecc71 : 0xe67e22);
+
+      if (selectionRing) {
         if (isTargeted) {
           selectionRing.visible = true;
           if (selectionRing.material && !Array.isArray(selectionRing.material)) {
             (selectionRing.material as THREE.MeshBasicMaterial).color.setHex(0xff3333); // Red for target
             (selectionRing.material as THREE.MeshBasicMaterial).opacity = 0.8;
           }
-        } else if (isHovered && ent.id !== myPlayerId) {
+        } else if (isHovered) {
           selectionRing.visible = true;
           if (selectionRing.material && !Array.isArray(selectionRing.material)) {
-            const hoverColor = ent.team === 'blue' ? 0x2ecc71 : 0xe67e22; // Green for allies, orange for enemies
-            (selectionRing.material as THREE.MeshBasicMaterial).color.setHex(hoverColor);
+            (selectionRing.material as THREE.MeshBasicMaterial).color.setHex(highlightColor);
             (selectionRing.material as THREE.MeshBasicMaterial).opacity = 0.45;
           }
         } else {
           selectionRing.visible = false;
         }
       }
+
+      if (hoverOutline) {
+        hoverOutline.visible = isHighlighted;
+        if (isHighlighted && hoverOutline.material && !Array.isArray(hoverOutline.material)) {
+          (hoverOutline.material as THREE.MeshBasicMaterial).color.setHex(highlightColor);
+          (hoverOutline.material as THREE.MeshBasicMaterial).opacity = isTargeted ? 0.35 : 0.2;
+        }
+      }
+
+      // Smoothly blend emissive glows for hovered/targeted meshes
+      mesh.traverse(child => {
+        if (child instanceof THREE.Mesh && 
+            child.name !== 'selectionRing' && 
+            child.name !== 'hoverOutline' && 
+            child.name !== 'eCooldownRing' && 
+            child.name !== 'clickHitbox' && 
+            child.name !== 'rangeRing' &&
+            child.name !== 'dashTrail' &&
+            child.name !== 'slashVFX') {
+          if (child.material && !Array.isArray(child.material)) {
+            const mat = child.material as THREE.MeshStandardMaterial;
+            if (mat.emissive) {
+              if (child.userData.origEmissive === undefined) {
+                child.userData.origEmissive = mat.emissive.getHex();
+                child.userData.origEmissiveIntensity = mat.emissiveIntensity ?? 0;
+              }
+              if (isHighlighted) {
+                mat.emissive.setHex(highlightColor);
+                mat.emissiveIntensity = THREE.MathUtils.lerp(mat.emissiveIntensity, isTargeted ? 0.85 : 0.45, 15 * dt);
+              } else {
+                mat.emissive.setHex(child.userData.origEmissive);
+                mat.emissiveIntensity = THREE.MathUtils.lerp(mat.emissiveIntensity, child.userData.origEmissiveIntensity, 15 * dt);
+              }
+            }
+          }
+        }
+      });
 
       // Update E Cooldown Rings
       const eCooldownRing = mesh.getObjectByName('eCooldownRing') as THREE.Mesh;
