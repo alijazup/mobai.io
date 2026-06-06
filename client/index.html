@@ -6,24 +6,6 @@
     <title>Single Line - Strategy .io</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
     <style>
-        /* Custom MOBA cursor styling */
-        body.custom-cursor-active, body.custom-cursor-active * {
-            cursor: none !important;
-        }
-        #moba-cursor {
-            display: none;
-            position: fixed;
-            width: 32px;
-            height: 32px;
-            pointer-events: none;
-            z-index: 100000;
-            left: 0;
-            top: 0;
-        }
-        body.custom-cursor-active #moba-cursor {
-            display: block;
-        }
-
         body {
             margin: 0;
             overflow: hidden;
@@ -1498,16 +1480,6 @@
             
             <div id="lobby-error" class="error-message"></div>
         </div>
-    </div>
-
-    <!-- Custom MOBA Cursor -->
-    <div id="moba-cursor">
-        <svg id="moba-cursor-svg" width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter: drop-shadow(0px 2px 4px rgba(0,0,0,0.8));">
-            <!-- Stylized MOBA Arrow Pointer -->
-            <path id="moba-cursor-path" d="M2,2 L14,26 L19,17 L28,14 Z" fill="#00f2fe" stroke="#f1c40f" stroke-width="2" stroke-linejoin="round" />
-            <!-- Small inner decoration slash for a metallic/glowing look -->
-            <path d="M5,5 L12,18 L15,13 Z" fill="rgba(255,255,255,0.45)" />
-        </svg>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

@@ -574,8 +574,6 @@ function initEnvironment(): void {
 
 // --- Tracking Meshes ---
 let hoveredEntId: string | null = null;
-let mobaCursorElement: HTMLElement | null = null;
-let mobaCursorPathElement: SVGPathElement | null = null;
 const entityMeshes = new Map<string, THREE.Group>();
 const entityHpBars = new Map<string, HTMLDivElement>();
 const projectileMeshes = new Map<string, THREE.Object3D>();
@@ -1551,39 +1549,42 @@ function createEntityMesh(state: EntityState): THREE.Group {
     group.add(eCooldownRing);
   }
 
-  // --- Holographic Hover Outline ---
-  let outlineRadius = radius;
-  let outlineHeight = 8.8;
+  // Create wireframe outlines for all individual visual meshes
+  group.traverse(child => {
+    if (child instanceof THREE.Mesh && 
+        child.name !== 'selectionRing' && 
+        child.name !== 'hoverOutline' && 
+        child.name !== 'eCooldownRing' && 
+        child.name !== 'clickHitbox' && 
+        child.name !== 'rangeRing' &&
+        child.name !== 'dashTrail' &&
+        child.name !== 'slashVFX' &&
+        !child.name.startsWith('windwallWire') &&
+        !child.name.includes('Outline')) {
+      
+      // Skip invisible pivot/utility meshes
+      if (child.material && !Array.isArray(child.material) && (child.material as any).visible === false) {
+        return;
+      }
 
-  if (state.type === 'player' || state.type === 'bot') {
-    outlineRadius = 4.2 * 1.15;
-    outlineHeight = 8.8 * 1.1;
-  } else if (state.type === 'minion') {
-    outlineRadius = 3.8 * 1.15;
-    outlineHeight = 5.5 * 1.1;
-  } else if (state.type === 'tower') {
-    outlineRadius = 10.0;
-    outlineHeight = 26.0;
-  } else if (state.type === 'base') {
-    outlineRadius = 17.0;
-    outlineHeight = 18.0;
-  }
-
-  const outlineGeo = new THREE.CylinderGeometry(outlineRadius, outlineRadius, outlineHeight, 8, 2, true);
-  const outlineMat = new THREE.MeshBasicMaterial({
-    color: 0xff3333,
-    wireframe: true,
-    transparent: true,
-    opacity: 0.2,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    depthWrite: false
+      const outlineGeo = child.geometry.clone();
+      const outlineMat = new THREE.MeshBasicMaterial({
+        color: 0xff3333,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.8,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const outlineMesh = new THREE.Mesh(outlineGeo, outlineMat);
+      outlineMesh.name = 'meshOutline';
+      // Scale it up slightly so it envelopes the mesh.
+      outlineMesh.scale.set(1.08, 1.08, 1.08); 
+      outlineMesh.visible = false;
+      child.add(outlineMesh);
+    }
   });
-  const hoverOutline = new THREE.Mesh(outlineGeo, outlineMat);
-  hoverOutline.position.y = outlineHeight / 2;
-  hoverOutline.name = 'hoverOutline';
-  hoverOutline.visible = false;
-  group.add(hoverOutline);
 
   // Set references
   const defaultWeaponPos = weapon ? weapon.position.clone() : null;
@@ -1766,11 +1767,6 @@ function initInputListeners(): void {
   if (inputListenersInitialized) return;
   inputListenersInitialized = true;
 
-  // Initialize custom cursor elements
-  mobaCursorElement = document.getElementById('moba-cursor');
-  mobaCursorPathElement = document.getElementById('moba-cursor-path') as any;
-  document.body.classList.add('custom-cursor-active');
-
   // Prevent browser context menu
   window.addEventListener('contextmenu', (e) => {
     e.preventDefault();
@@ -1800,10 +1796,6 @@ function initInputListeners(): void {
   window.addEventListener('mousemove', (e) => {
     mouseScreen.x = e.clientX;
     mouseScreen.y = e.clientY;
-    if (mobaCursorElement) {
-      mobaCursorElement.style.left = `${e.clientX}px`;
-      mobaCursorElement.style.top = `${e.clientY}px`;
-    }
   });
 
   // Keys inputs
@@ -2796,17 +2788,14 @@ function animate(): void {
     }
   }
 
-  // Update reactive custom cursor color
-  if (mobaCursorPathElement) {
+  // Update reactive canvas cursor
+  if (renderer && renderer.domElement) {
     if (isHoveringEnemy) {
-      mobaCursorPathElement.setAttribute('fill', '#ff2a2a'); // Crimson red for enemies
-      mobaCursorPathElement.setAttribute('stroke', '#ffffff');
+      renderer.domElement.style.cursor = 'crosshair';
     } else if (hoveredEntId && hoveredEntId !== myPlayerId) {
-      mobaCursorPathElement.setAttribute('fill', '#2ecc71'); // Lime green for allies
-      mobaCursorPathElement.setAttribute('stroke', '#ffffff');
+      renderer.domElement.style.cursor = 'pointer';
     } else {
-      mobaCursorPathElement.setAttribute('fill', '#00f2fe'); // Bright cyan default
-      mobaCursorPathElement.setAttribute('stroke', '#f1c40f');
+      renderer.domElement.style.cursor = 'default';
     }
   }
 
@@ -2922,7 +2911,6 @@ function animate(): void {
 
       // Update Selection Rings, Holographic Outline, and Emissive Highlights (Targeting / Hovering)
       const selectionRing = mesh.getObjectByName('selectionRing') as THREE.Mesh;
-      const hoverOutline = mesh.getObjectByName('hoverOutline') as THREE.Mesh;
       const myPlayer = latestState.entities.find(e => e.id === myPlayerId);
 
       const isTargeted = myPlayer?.targetId === ent.id;
@@ -2948,19 +2936,23 @@ function animate(): void {
         }
       }
 
-      if (hoverOutline) {
-        hoverOutline.visible = isHighlighted;
-        if (isHighlighted && hoverOutline.material && !Array.isArray(hoverOutline.material)) {
-          (hoverOutline.material as THREE.MeshBasicMaterial).color.setHex(highlightColor);
-          (hoverOutline.material as THREE.MeshBasicMaterial).opacity = isTargeted ? 0.35 : 0.2;
+      // Update all component wireframe outlines
+      mesh.traverse(child => {
+        if (child instanceof THREE.Mesh && child.name === 'meshOutline') {
+          child.visible = isHighlighted;
+          if (isHighlighted && child.material && !Array.isArray(child.material)) {
+            (child.material as THREE.MeshBasicMaterial).color.setHex(highlightColor);
+            (child.material as THREE.MeshBasicMaterial).opacity = isTargeted ? 0.9 : 0.65;
+          }
         }
-      }
+      });
 
       // Smoothly blend emissive glows for hovered/targeted meshes
       mesh.traverse(child => {
         if (child instanceof THREE.Mesh && 
             child.name !== 'selectionRing' && 
             child.name !== 'hoverOutline' && 
+            child.name !== 'meshOutline' && 
             child.name !== 'eCooldownRing' && 
             child.name !== 'clickHitbox' && 
             child.name !== 'rangeRing' &&
