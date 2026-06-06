@@ -573,6 +573,7 @@ function initEnvironment(): void {
 }
 
 // --- Tracking Meshes ---
+let hoveredEntId: string | null = null;
 const entityMeshes = new Map<string, THREE.Group>();
 const entityHpBars = new Map<string, HTMLDivElement>();
 const projectileMeshes = new Map<string, THREE.Object3D>();
@@ -1969,25 +1970,43 @@ function initInputListeners(): void {
               const myTeam = serverPlayer ? serverPlayer.team : 'blue';
               // Find target enemy near cursor within range
               let targetEnemy: any = null;
-              let minDist = 18.0;
-              for (const ent of latestState!.entities) {
-                if (ent.team !== myTeam && !ent.isDead && ent.type !== 'tower' && ent.type !== 'base') {
-                  const distToCursor = Math.sqrt((ent.pos.x - groundPoint.x) ** 2 + (ent.pos.z - groundPoint.z) ** 2);
-                  if (distToCursor < minDist) {
-                    const distToPlayer = Math.sqrt((ent.pos.x - predictedPos.x) ** 2 + (ent.pos.z - predictedPos.z) ** 2);
-                    if (distToPlayer <= 40) {
-                      minDist = distToCursor;
-                      targetEnemy = ent;
+
+              const playerX = isOffline ? myPlayer.pos.x : predictedPos.x;
+              const playerZ = isOffline ? myPlayer.pos.z : predictedPos.z;
+
+              // 1. Check if hovering directly over an enemy mesh
+              if (hoveredEntId) {
+                const ent = latestState!.entities.find(e => e.id === hoveredEntId);
+                if (ent && ent.team !== myTeam && !ent.isDead && ent.type !== 'tower' && ent.type !== 'base') {
+                  const distToPlayer = Math.sqrt((ent.pos.x - playerX) ** 2 + (ent.pos.z - playerZ) ** 2);
+                  if (distToPlayer <= 40) {
+                    targetEnemy = ent;
+                  }
+                }
+              }
+
+              // 2. Fallback to closest enemy to ground cursor point
+              if (!targetEnemy) {
+                let minDist = 25.0; // Increased threshold to 25.0 for better forgiveness
+                for (const ent of latestState!.entities) {
+                  if (ent.team !== myTeam && !ent.isDead && ent.type !== 'tower' && ent.type !== 'base') {
+                    const distToCursor = Math.sqrt((ent.pos.x - groundPoint.x) ** 2 + (ent.pos.z - groundPoint.z) ** 2);
+                    if (distToCursor < minDist) {
+                      const distToPlayer = Math.sqrt((ent.pos.x - playerX) ** 2 + (ent.pos.z - playerZ) ** 2);
+                      if (distToPlayer <= 40) {
+                        minDist = distToCursor;
+                        targetEnemy = ent;
+                      }
                     }
                   }
                 }
               }
 
-              // Fallback to active auto-attack target if no enemy near cursor
+              // 3. Fallback to active auto-attack target
               if (!targetEnemy && predictedTargetId) {
                 const activeTarget = latestState!.entities.find(e => e.id === predictedTargetId);
                 if (activeTarget && activeTarget.team !== myTeam && !activeTarget.isDead && activeTarget.type !== 'tower' && activeTarget.type !== 'base') {
-                  const distToPlayer = Math.sqrt((activeTarget.pos.x - predictedPos.x) ** 2 + (activeTarget.pos.z - predictedPos.z) ** 2);
+                  const distToPlayer = Math.sqrt((activeTarget.pos.x - playerX) ** 2 + (activeTarget.pos.z - playerZ) ** 2);
                   if (distToPlayer <= 40) {
                     targetEnemy = activeTarget;
                   }
@@ -2001,7 +2020,8 @@ function initInputListeners(): void {
                   showMessage("On Cooldown!", 2000);
                   return;
                 } else {
-                  sendCastAbility('E', groundPoint.x, groundPoint.z);
+                  // Send target's exact coordinates to ensure the server resolves the exact same enemy with 100% reliability
+                  sendCastAbility('E', targetEnemy.pos.x, targetEnemy.pos.z);
                   
                   // Client-side cooldown prediction
                   myPlayer.abilities.e.cd = myPlayer.abilities.e.maxCd || 0.5;
@@ -2691,7 +2711,7 @@ function animate(): void {
 
   // --- Cursor Hover Targeting Highlight ---
   let isHoveringEnemy = false;
-  let hoveredEntId: string | null = null;
+  hoveredEntId = null;
   if (latestState) {
     mouse.x = (mouseScreen.x / window.innerWidth) * 2 - 1;
     mouse.y = -(mouseScreen.y / window.innerHeight) * 2 + 1;
