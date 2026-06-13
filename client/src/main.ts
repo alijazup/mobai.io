@@ -4398,14 +4398,14 @@ function animate(): void {
     // Clamp camera panning to map boundaries (with some padding)
     cameraTarget.x = Math.max(-60, Math.min(60, cameraTarget.x));
     cameraTarget.z = Math.max(-420, Math.min(420, cameraTarget.z));
-  }
 
-  camera.position.set(
-    cameraTarget.x + cameraOffset.x * cameraZoom + shakeX,
-    cameraTarget.y + cameraOffset.y * cameraZoom,
-    cameraTarget.z + cameraOffset.z * cameraZoom + shakeZ
-  );
-  camera.lookAt(cameraTarget);
+    camera.position.set(
+      cameraTarget.x + cameraOffset.x * cameraZoom + shakeX,
+      cameraTarget.y + cameraOffset.y * cameraZoom,
+      cameraTarget.z + cameraOffset.z * cameraZoom + shakeZ
+    );
+    camera.lookAt(cameraTarget);
+  }
 
   // Follow the camera target with the directional light for local high-resolution shadows
   dirLight.position.set(cameraTarget.x - 60, 120, cameraTarget.z + 60);
