@@ -1315,6 +1315,10 @@
                     <span>Low Resolution Mode</span>
                     <input type="checkbox" id="setting-low-res" style="cursor: pointer; accent-color: #c8aa6e; width: 18px; height: 18px;" />
                 </div>
+                <div class="settings-option" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-family: 'Segoe UI', sans-serif; color: #a0aab5; font-size: 13px; padding: 0 10px;">
+                    <span>First Person Mode</span>
+                    <input type="checkbox" id="setting-first-person" style="cursor: pointer; accent-color: #c8aa6e; width: 18px; height: 18px;" />
+                </div>
                 <div class="settings-option" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; font-family: 'Segoe UI', sans-serif; color: #a0aab5; font-size: 13px; padding: 0 10px;">
                     <span>Camera Configurator</span>
                     <input type="checkbox" id="setting-camera-config" style="cursor: pointer; accent-color: #c8aa6e; width: 18px; height: 18px;" />
@@ -1480,6 +1484,17 @@
             
             <div id="lobby-error" class="error-message"></div>
         </div>
+    </div>
+
+    <!-- First Person Crosshair -->
+    <div id="first-person-crosshair" style="display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; z-index: 9999;">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="12" cy="12" r="3" fill="#00f2fe" opacity="0.8" />
+            <line x1="12" y1="2" x2="12" y2="7" stroke="#00f2fe" stroke-width="2" stroke-linecap="round" opacity="0.8" />
+            <line x1="12" y1="17" x2="12" y2="22" stroke="#00f2fe" stroke-width="2" stroke-linecap="round" opacity="0.8" />
+            <line x1="2" y1="12" x2="7" y2="12" stroke="#00f2fe" stroke-width="2" stroke-linecap="round" opacity="0.8" />
+            <line x1="17" y1="12" x2="22" y2="12" stroke="#00f2fe" stroke-width="2" stroke-linecap="round" opacity="0.8" />
+        </svg>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

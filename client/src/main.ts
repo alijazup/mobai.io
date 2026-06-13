@@ -575,6 +575,13 @@ function initEnvironment(): void {
 // --- Tracking Meshes ---
 let hoveredEntId: string | null = null;
 const entityMeshes = new Map<string, THREE.Group>();
+
+// --- First Person Mode Variables ---
+let isFirstPersonMode = false;
+let fpYaw = 0;   // Horizontal looking rotation angle
+let fpPitch = 0; // Vertical looking rotation angle
+let wasdMoveTimer = 0;
+const activeKeys: { [key: string]: boolean } = {};
 const entityHpBars = new Map<string, HTMLDivElement>();
 const projectileMeshes = new Map<string, THREE.Object3D>();
 const particleMeshes = new Map<string, THREE.Object3D>();
@@ -2025,7 +2032,11 @@ function initInputListeners(): void {
     if (e.button === 2) { // Right click
       if (!latestState || latestState.gameOver) return;
       rightMouseDown = true;
-      processRightClickInput(e.clientX, e.clientY, true);
+      if (isFirstPersonMode && document.pointerLockElement === renderer.domElement) {
+        processRightClickInput(window.innerWidth / 2, window.innerHeight / 2, true);
+      } else {
+        processRightClickInput(e.clientX, e.clientY, true);
+      }
     }
   });
 
@@ -2040,15 +2051,28 @@ function initInputListeners(): void {
     scoreboardOpen = false;
     const overlay = document.getElementById('scoreboard-overlay');
     if (overlay) overlay.style.display = 'none';
+    for (const key in activeKeys) {
+      activeKeys[key] = false;
+    }
   });
 
   window.addEventListener('mousemove', (e) => {
-    mouseScreen.x = e.clientX;
-    mouseScreen.y = e.clientY;
+    if (isFirstPersonMode && document.pointerLockElement === renderer.domElement) {
+      fpYaw -= e.movementX * 0.0025;
+      fpPitch -= e.movementY * 0.0025;
+      fpPitch = Math.max(-1.3, Math.min(1.3, fpPitch));
+      mouseScreen.x = window.innerWidth / 2;
+      mouseScreen.y = window.innerHeight / 2;
+    } else {
+      mouseScreen.x = e.clientX;
+      mouseScreen.y = e.clientY;
+    }
   });
 
   // Keys inputs
   window.addEventListener('keydown', (e) => {
+    activeKeys[e.code] = true;
+
     if (e.code === 'Escape') {
       toggleSettingsMenu();
     }
@@ -2070,7 +2094,7 @@ function initInputListeners(): void {
       }
     }
 
-    if (e.code === 'Space') {
+    if (e.code === 'Space' && !isFirstPersonMode) {
       const myPlayer = latestState?.entities.find(e => e.id === myPlayerId);
       if (myPlayer) {
         cameraTarget.set(myPlayer.pos.x, myPlayer.pos.y, myPlayer.pos.z);
@@ -2129,7 +2153,7 @@ function initInputListeners(): void {
         }
       }
     }
-    if (e.code === 'KeyW') {
+    if (e.code === 'KeyW' && !isFirstPersonMode) {
       if (e.shiftKey) {
         sendUpgradeAbility('W');
       } else {
@@ -2165,6 +2189,39 @@ function initInputListeners(): void {
           }
         } else {
           sendCastAbility('W');
+        }
+      }
+    }
+    if ((e.code === 'Digit2' || e.code === 'Space') && isFirstPersonMode) {
+      if (e.shiftKey) {
+        sendUpgradeAbility('W');
+      } else {
+        const myPlayer = latestState?.entities.find(e => e.id === myPlayerId);
+        if (myPlayer) {
+          if (myPlayer.abilities.w.rank <= 0) {
+            showMessage("Learn this ability first (Shift+W or click +)!", 2500);
+            return;
+          }
+          if (myPlayer.abilities.w.cd > 0) return;
+
+          // Client-side cooldown prediction
+          myPlayer.abilities.w.cd = myPlayer.abilities.w.maxCd || 14.0;
+
+          if (myPlayer.championClass === 'ranger' || myPlayer.championClass === 'windwalker') {
+            const mouseFakeEvt = { clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 } as MouseEvent;
+            const groundPoint = getCursorGroundPoint(mouseFakeEvt);
+            if (groundPoint) {
+              sendCastAbility('W', groundPoint.x, groundPoint.z);
+              if (!isOffline && myPlayerId && myPlayer.championClass === 'windwalker') {
+                predictedThrustTime = 0.25;
+                predictedActionState = 'attacking';
+                
+                const dx = groundPoint.x - predictedPos.x;
+                const dz = groundPoint.z - predictedPos.z;
+                predictedRotationY = Math.atan2(dx, dz);
+              }
+            }
+          }
         }
       }
     }
@@ -2420,6 +2477,7 @@ function initInputListeners(): void {
   });
 
   window.addEventListener('keyup', (e) => {
+    activeKeys[e.code] = false;
     if (e.code === 'Tab') {
       e.preventDefault();
       scoreboardOpen = false;
@@ -2432,6 +2490,31 @@ function initInputListeners(): void {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // First Person pointer lock change handler
+  document.addEventListener('pointerlockchange', () => {
+    const isLocked = document.pointerLockElement === renderer.domElement;
+    isFirstPersonMode = isLocked;
+    const fpCheckbox = document.getElementById('setting-first-person') as HTMLInputElement;
+    if (fpCheckbox) {
+      fpCheckbox.checked = isLocked;
+    }
+    const crosshair = document.getElementById('first-person-crosshair');
+    if (crosshair) {
+      crosshair.style.display = isLocked ? 'block' : 'none';
+    }
+    if (!isLocked && renderer && renderer.domElement) {
+      renderer.domElement.style.cursor = 'default';
+    }
+  });
+
+  // Re-lock pointer on canvas click if first-person mode checkbox is checked
+  renderer.domElement.addEventListener('click', () => {
+    const fpCheckbox = document.getElementById('setting-first-person') as HTMLInputElement;
+    if (fpCheckbox && fpCheckbox.checked && document.pointerLockElement !== renderer.domElement) {
+      renderer.domElement.requestPointerLock();
+    }
   });
 }
 
@@ -2509,6 +2592,10 @@ function toggleSettingsMenu(): void {
 
 function exitActiveGame(): void {
   settingsOpen = false;
+  isFirstPersonMode = false;
+  if (document.pointerLockElement === renderer.domElement) {
+    document.exitPointerLock();
+  }
   
   // 1. Tell server we are leaving
   sendLeaveLobby();
@@ -2648,7 +2735,59 @@ function animate(): void {
     rightClickHoldTimer -= dt;
     if (rightClickHoldTimer <= 0) {
       rightClickHoldTimer = 0.08; // Send movement command every 80ms
-      processRightClickInput(mouseScreen.x, mouseScreen.y, false);
+      if (isFirstPersonMode && document.pointerLockElement === renderer.domElement) {
+        processRightClickInput(window.innerWidth / 2, window.innerHeight / 2, false);
+      } else {
+        processRightClickInput(mouseScreen.x, mouseScreen.y, false);
+      }
+    }
+  }
+
+  // WASD movement for first person mode
+  if (isFirstPersonMode && document.pointerLockElement === renderer.domElement && latestState && !latestState.gameOver) {
+    wasdMoveTimer -= dt;
+    if (wasdMoveTimer <= 0) {
+      wasdMoveTimer = 0.08; // Send pathing updates every 80ms
+
+      let moveDirX = 0;
+      let moveDirZ = 0;
+      if (activeKeys['KeyW']) {
+        moveDirX += Math.sin(fpYaw);
+        moveDirZ += Math.cos(fpYaw);
+      }
+      if (activeKeys['KeyS']) {
+        moveDirX -= Math.sin(fpYaw);
+        moveDirZ -= Math.cos(fpYaw);
+      }
+      if (activeKeys['KeyA']) {
+        moveDirX += Math.sin(fpYaw + Math.PI / 2);
+        moveDirZ += Math.cos(fpYaw + Math.PI / 2);
+      }
+      if (activeKeys['KeyD']) {
+        moveDirX -= Math.sin(fpYaw + Math.PI / 2);
+        moveDirZ -= Math.cos(fpYaw + Math.PI / 2);
+      }
+
+      if (moveDirX !== 0 || moveDirZ !== 0) {
+        const len = Math.sqrt(moveDirX * moveDirX + moveDirZ * moveDirZ);
+        const dx = moveDirX / len;
+        const dz = moveDirZ / len;
+
+        const myPlayer = latestState.entities.find(e => e.id === myPlayerId);
+        if (myPlayer) {
+          const currentX = (isOffline && localEngine) ? 
+            (localEngine.entities.find(e => e.id === 'local-player')?.pos.x || myPlayer.pos.x) : 
+            predictedPos.x;
+          const currentZ = (isOffline && localEngine) ? 
+            (localEngine.entities.find(e => e.id === 'local-player')?.pos.z || myPlayer.pos.z) : 
+            predictedPos.z;
+
+          // Target point 12 units ahead of current position
+          const targetX = currentX + dx * 12.0;
+          const targetZ = currentZ + dz * 12.0;
+          sendMove(targetX, targetZ);
+        }
+      }
     }
   }
 
@@ -3153,6 +3292,9 @@ function animate(): void {
 
       // Smooth rotation interpolation
       let targetRotY = (ent.id === myPlayerId && !isOffline) ? predictedRotationY : ent.rotationY;
+      if (ent.id === myPlayerId && isFirstPersonMode) {
+        targetRotY = fpYaw;
+      }
       let rotDiff = targetRotY - mesh.rotation.y;
       while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
       while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
@@ -3795,8 +3937,13 @@ function animate(): void {
       }
 
       if (canSee) {
-        mesh.visible = true;
-        if (hpBar) updateHealthBarDOM(ent, mesh, hpBar);
+        if (ent.id === myPlayerId && isFirstPersonMode) {
+          mesh.visible = false;
+          if (hpBar) hpBar.style.display = 'none';
+        } else {
+          mesh.visible = true;
+          if (hpBar) updateHealthBarDOM(ent, mesh, hpBar);
+        }
       } else {
         mesh.visible = false;
         if (hpBar) hpBar.style.display = 'none';
@@ -4143,50 +4290,69 @@ function animate(): void {
   }
 
   const myPlayer = latestState?.entities.find(e => e.id === myPlayerId);
-  if (cameraLocked && myPlayer && !myPlayer.isDead) {
-    // Follow the interpolated mesh position for smooth camera
+  if (isFirstPersonMode && myPlayer) {
+    // First person camera positioning at eye-level
     const myMesh = entityMeshes.get(myPlayer.id);
-    if (myMesh) {
-      const targetX = myMesh.position.x;
-      const targetZ = myMesh.position.z;
-      const camDist = Math.sqrt((cameraTarget.x - targetX) ** 2 + (cameraTarget.z - targetZ) ** 2);
-      if (camDist > 30) {
-        // Instant snap for teleports, recalls, respawns
-        cameraTarget.set(targetX, 0, targetZ);
+    const px = myMesh ? myMesh.position.x : myPlayer.pos.x;
+    const py = myMesh ? myMesh.position.y : myPlayer.pos.y;
+    const pz = myMesh ? myMesh.position.z : myPlayer.pos.z;
+    const eyeHeight = 7.8;
+
+    camera.position.set(px, py + eyeHeight, pz);
+    const lx = px + Math.sin(fpYaw) * Math.cos(fpPitch) * 10;
+    const ly = py + eyeHeight + Math.sin(fpPitch) * 10;
+    const lz = pz + Math.cos(fpYaw) * Math.cos(fpPitch) * 10;
+    camera.lookAt(lx, ly, lz);
+
+    // Keep cameraTarget updated for shadows & ambient vfx
+    cameraTarget.set(px, py, pz);
+  } else {
+    // Standard 3rd person follow and pan camera
+    if (cameraLocked && myPlayer && !myPlayer.isDead) {
+      // Follow the interpolated mesh position for smooth camera
+      const myMesh = entityMeshes.get(myPlayer.id);
+      if (myMesh) {
+        const targetX = myMesh.position.x;
+        const targetZ = myMesh.position.z;
+        const camDist = Math.sqrt((cameraTarget.x - targetX) ** 2 + (cameraTarget.z - targetZ) ** 2);
+        if (camDist > 30) {
+          // Instant snap for teleports, recalls, respawns
+          cameraTarget.set(targetX, 0, targetZ);
+        } else {
+          // Smoothly lerp camera to follow mesh to completely eliminate screen micro-vibrations
+          cameraTarget.x = THREE.MathUtils.lerp(cameraTarget.x, targetX, 1.0 - Math.exp(-15 * dt));
+          cameraTarget.z = THREE.MathUtils.lerp(cameraTarget.z, targetZ, 1.0 - Math.exp(-15 * dt));
+          cameraTarget.y = 0;
+        }
       } else {
-        // Smoothly lerp camera to follow mesh to completely eliminate screen micro-vibrations
-        cameraTarget.x = THREE.MathUtils.lerp(cameraTarget.x, targetX, 1.0 - Math.exp(-15 * dt));
-        cameraTarget.z = THREE.MathUtils.lerp(cameraTarget.z, targetZ, 1.0 - Math.exp(-15 * dt));
-        cameraTarget.y = 0;
+        cameraTarget.set(myPlayer.pos.x, myPlayer.pos.y, myPlayer.pos.z);
       }
-    } else {
-      cameraTarget.set(myPlayer.pos.x, myPlayer.pos.y, myPlayer.pos.z);
-    }
-  } else if (!cameraLocked) {
-    const edgeThreshold = 50;
-    const panSpeed = 100 * dt;
+    } else if (!cameraLocked) {
+      const edgeThreshold = 50;
+      const panSpeed = 100 * dt;
 
-    // Get camera directional vectors projected onto the XZ ground plane
-    const forwardProj = new THREE.Vector3();
-    camera.getWorldDirection(forwardProj);
-    forwardProj.y = 0;
-    forwardProj.normalize();
+      // Get camera directional vectors projected onto the XZ ground plane
+      const forwardProj = new THREE.Vector3();
+      camera.getWorldDirection(forwardProj);
+      forwardProj.y = 0;
+      forwardProj.normalize();
 
-    const rightProj = new THREE.Vector3();
-    rightProj.crossVectors(forwardProj, new THREE.Vector3(0, 1, 0));
-    rightProj.normalize();
+      const rightProj = new THREE.Vector3();
+      rightProj.crossVectors(forwardProj, new THREE.Vector3(0, 1, 0));
+      rightProj.normalize();
 
-    if (mouseScreen.x < edgeThreshold) {
-      cameraTarget.addScaledVector(rightProj, -panSpeed);
-    }
-    if (mouseScreen.x > window.innerWidth - edgeThreshold) {
-      cameraTarget.addScaledVector(rightProj, panSpeed);
-    }
-    if (mouseScreen.y < edgeThreshold) {
-      cameraTarget.addScaledVector(forwardProj, panSpeed);
-    }
-    if (mouseScreen.y > window.innerHeight - edgeThreshold) {
-      cameraTarget.addScaledVector(forwardProj, -panSpeed);
+      if (mouseScreen.x < edgeThreshold) {
+        cameraTarget.addScaledVector(rightProj, -panSpeed);
+      }
+      if (mouseScreen.x > window.innerWidth - edgeThreshold) {
+        cameraTarget.addScaledVector(rightProj, panSpeed);
+      }
+      if (mouseScreen.y < edgeThreshold) {
+        cameraTarget.addScaledVector(forwardProj, panSpeed);
+      }
+      if (mouseScreen.y > window.innerHeight - edgeThreshold) {
+        cameraTarget.addScaledVector(forwardProj, -panSpeed);
+      }
     }
 
     // Clamp camera panning to map boundaries (with some padding)
@@ -4458,6 +4624,29 @@ async function start(): Promise<void> {
         cameraDebugPanel.style.display = 'flex';
       } else {
         cameraDebugPanel.style.display = 'none';
+      }
+    });
+  }
+
+  // Initialize First Person Mode Toggle checkbox listener
+  const firstPersonCheckbox = document.getElementById('setting-first-person') as HTMLInputElement;
+  if (firstPersonCheckbox) {
+    firstPersonCheckbox.addEventListener('change', () => {
+      isFirstPersonMode = firstPersonCheckbox.checked;
+      if (isFirstPersonMode) {
+        const myPlayer = latestState?.entities.find(e => e.id === myPlayerId);
+        const myMesh = myPlayer ? entityMeshes.get(myPlayer.id) : null;
+        if (myMesh) {
+          fpYaw = myMesh.rotation.y;
+        } else {
+          fpYaw = 0;
+        }
+        fpPitch = 0;
+        renderer.domElement.requestPointerLock();
+      } else {
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock();
+        }
       }
     });
   }
