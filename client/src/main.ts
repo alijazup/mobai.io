@@ -1991,7 +1991,7 @@ function processRightClickInput(clientX: number, clientY: number, isInitialPress
 
   // 2. Resolve target action or movement coordinates
   if (clickedEnemyId) {
-    console.log(`[CLIENT] Right-click targeting enemy: ${clickedEnemyId}`);
+    console.log(`[CLIENT] Targeting enemy: ${clickedEnemyId}`);
     sendTarget(clickedEnemyId);
     if (!isOffline && myPlayerId) {
       predictedTargetId = clickedEnemyId;
@@ -2000,6 +2000,11 @@ function processRightClickInput(clientX: number, clientY: number, isInitialPress
       predictedActionState = 'moving';
     }
   } else {
+    // Ground clicks in first-person mode should not trigger pathfinding movement commands
+    if (isFirstPersonMode) {
+      return;
+    }
+
     // Math plane intersection is O(1) and extremely fast, avoiding raycasting 33k+ terrain cells
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const targetPoint = new THREE.Vector3();
@@ -2029,13 +2034,19 @@ function initInputListeners(): void {
   });
 
   window.addEventListener('mousedown', (e) => {
+    if (!latestState || latestState.gameOver) return;
+
     if (e.button === 2) { // Right click
-      if (!latestState || latestState.gameOver) return;
       rightMouseDown = true;
       if (isFirstPersonMode && document.pointerLockElement === renderer.domElement) {
         processRightClickInput(window.innerWidth / 2, window.innerHeight / 2, true);
       } else {
         processRightClickInput(e.clientX, e.clientY, true);
+      }
+    } else if (e.button === 0) { // Left click
+      if (isFirstPersonMode && document.pointerLockElement === renderer.domElement) {
+        // In first person mode, Left Click triggers targeting of whatever is under the crosshairs
+        processRightClickInput(window.innerWidth / 2, window.innerHeight / 2, true);
       }
     }
   });
@@ -2771,15 +2782,11 @@ function animate(): void {
   }
 
   // Hold right-click steer updates
-  if (rightMouseDown && latestState && !latestState.gameOver) {
+  if (rightMouseDown && !isFirstPersonMode && latestState && !latestState.gameOver) {
     rightClickHoldTimer -= dt;
     if (rightClickHoldTimer <= 0) {
       rightClickHoldTimer = 0.08; // Send movement command every 80ms
-      if (isFirstPersonMode && document.pointerLockElement === renderer.domElement) {
-        processRightClickInput(window.innerWidth / 2, window.innerHeight / 2, false);
-      } else {
-        processRightClickInput(mouseScreen.x, mouseScreen.y, false);
-      }
+      processRightClickInput(mouseScreen.x, mouseScreen.y, false);
     }
   }
 
