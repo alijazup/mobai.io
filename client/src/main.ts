@@ -924,6 +924,522 @@ function createVoxelWindwalker(team: 'blue' | 'red'): {
   };
 }
 
+function createVoxelKnight(team: 'blue' | 'red'): {
+  voxelGroup: THREE.Group;
+  leftLeg: THREE.Mesh;
+  rightLeg: THREE.Mesh;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  weapon: THREE.Group;
+} {
+  const V = 0.65;
+  const voxelGroup = new THREE.Group();
+
+  const isBlue = team === 'blue';
+  const teamColor = isBlue ? 0x1f618d : 0x922b21;
+  const armorCol  = 0x7b7d7d; // grey steel
+  const armorHigh = 0xd5dbdb; // shiny silver
+  const clothDark = 0x1b2631;
+  const goldCol   = 0xf4d03f;
+  const skinCol   = 0xd4b896;
+  const plumeCol  = isBlue ? 0x2980b9 : 0xc0392b;
+
+  const matTeam = new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.6 });
+  const matArmor = new THREE.MeshStandardMaterial({ color: armorCol, metalness: 0.85, roughness: 0.25 });
+  const matArmorH = new THREE.MeshStandardMaterial({ color: armorHigh, metalness: 0.9, roughness: 0.15 });
+  const matCloth = new THREE.MeshStandardMaterial({ color: clothDark, roughness: 0.95 });
+  const matGold = new THREE.MeshStandardMaterial({ color: goldCol, metalness: 0.8, roughness: 0.3 });
+  const matSkin = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.6 });
+  const matPlume = new THREE.MeshStandardMaterial({ color: plumeCol, roughness: 0.7 });
+
+  const geo = new THREE.BoxGeometry(V, V, V);
+
+  function vox(x: number, y: number, z: number, mat: THREE.Material): THREE.Mesh {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x * V, y * V, z * V);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  }
+
+  // 1. Legs (Boots and greaves)
+  const leftLegGroup = new THREE.Group();
+  const rightLegGroup = new THREE.Group();
+  for (let bx = 0; bx <= 1; bx++) {
+    for (let by = 0; by <= 2; by++) {
+      for (let bz = 0; bz <= 1; bz++) {
+        const mat = by === 0 ? matCloth : matArmor;
+        leftLegGroup.add(vox(bx - 0.5, by, bz - 0.5, mat));
+        rightLegGroup.add(vox(bx - 0.5, by, bz - 0.5, mat));
+      }
+    }
+  }
+  // Iron knee guard
+  leftLegGroup.add(vox(0, 3, 0.5, matArmorH));
+  rightLegGroup.add(vox(0, 3, 0.5, matArmorH));
+
+  const leftLegPivot = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshBasicMaterial({ visible: false }));
+  leftLegPivot.position.set(-1.2 * V, 3.5 * V, 0);
+  leftLegGroup.position.set(0, -3.5 * V, 0);
+  leftLegPivot.add(leftLegGroup);
+
+  const rightLegPivot = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshBasicMaterial({ visible: false }));
+  rightLegPivot.position.set(1.2 * V, 3.5 * V, 0);
+  rightLegGroup.position.set(0, -3.5 * V, 0);
+  rightLegPivot.add(rightLegGroup);
+
+  // 2. Torso (Steel Chestplate with crest)
+  const torsoGroup = new THREE.Group();
+  // Main body structure
+  for (let tx = -2; tx <= 2; tx++) {
+    for (let ty = 0; ty <= 5; ty++) {
+      for (let tz = -1; tz <= 1; tz++) {
+        // Core is cloth, outer shell is steel armor
+        let mat = matArmor;
+        if (ty === 2) mat = matTeam; // Gold/Team belt
+        else if (Math.abs(tx) === 2 && tz === 0) mat = matTeam; // Team color trims on sides
+        torsoGroup.add(vox(tx, ty, tz, mat));
+      }
+    }
+  }
+  // Chest crest (Shiny cross or crest in gold/silver)
+  torsoGroup.add(vox(0, 4, 1.05, matGold));
+  torsoGroup.add(vox(0, 3, 1.05, matGold));
+  torsoGroup.add(vox(-1, 3, 1.05, matGold));
+  torsoGroup.add(vox(1, 3, 1.05, matGold));
+
+  // Shoulders (Pauldrons)
+  for (let sx = -4; sx <= -3; sx++) {
+    for (let sy = 4; sy <= 5; sy++) {
+      torsoGroup.add(vox(sx, sy, 0, matArmorH));
+    }
+  }
+  for (let sx = 3; sx <= 4; sx++) {
+    for (let sy = 4; sy <= 5; sy++) {
+      torsoGroup.add(vox(sx, sy, 0, matArmorH));
+    }
+  }
+
+  // 3. Left Arm (holding Shield)
+  const leftArmGroup = new THREE.Group();
+  for (let ay = 1; ay <= 3; ay++) {
+    leftArmGroup.add(vox(0, ay - 4.0, 0, matArmor));
+  }
+  leftArmGroup.add(vox(0, 0 - 4.0, 0, matSkin)); // Hand
+
+  // Shield: attached to Left Arm!
+  const shieldGroup = new THREE.Group();
+  // Shield plate: 5x5 grid centered
+  for (let sx = -2; sx <= 2; sx++) {
+    for (let sy = -2; sy <= 2; sy++) {
+      // Steel border, team color center
+      const isBorder = Math.abs(sx) === 2 || Math.abs(sy) === 2;
+      const mat = isBorder ? matArmorH : matTeam;
+      shieldGroup.add(vox(sx, sy, 0.5, mat));
+    }
+  }
+  // Shield gold emblem in center
+  shieldGroup.add(vox(0, 0, 0.8, matGold));
+  shieldGroup.position.set(-0.8, -2.5, 0.5); // position shield over the forearm
+  shieldGroup.rotation.y = Math.PI / 6; // slightly angled
+  leftArmGroup.add(shieldGroup);
+
+  // 4. Right Arm
+  const rightArmGroup = new THREE.Group();
+  for (let ay = 1; ay <= 3; ay++) {
+    rightArmGroup.add(vox(0, ay - 4.0, 0, matArmor));
+  }
+  rightArmGroup.add(vox(0, 0 - 4.0, 0, matSkin)); // Hand
+
+  // 5. Sword: attached to voxelGroup (like windwalker)
+  const swordGroup = new THREE.Group();
+  // Blade (shiny silver steel)
+  for (let sy = 0; sy <= 12; sy++) {
+    swordGroup.add(vox(0, sy + 2, 0, matArmorH));
+  }
+  // Crossguard
+  for (let sx = -2; sx <= 2; sx++) {
+    swordGroup.add(vox(sx, 1, 0, matGold));
+  }
+  // Handle / Hilt
+  for (let sy = -2; sy <= 0; sy++) {
+    swordGroup.add(vox(0, sy, 0, matCloth));
+  }
+  swordGroup.scale.set(0.65, 0.65, 0.65);
+  swordGroup.position.set(3.8 * V, 6.0 * V, -0.2 * V);
+  swordGroup.rotation.x = Math.PI * 0.8;
+  swordGroup.rotation.z = Math.PI * 0.05;
+  voxelGroup.add(swordGroup);
+
+  // Arm positions on torso
+  leftArmGroup.position.set(-3.5 * V, 4.0 * V, 0);
+  leftArmGroup.rotation.z = -0.15;
+  torsoGroup.add(leftArmGroup);
+
+  rightArmGroup.position.set(3.5 * V, 4.0 * V, 0);
+  rightArmGroup.rotation.z = 0.15;
+  torsoGroup.add(rightArmGroup);
+
+  torsoGroup.position.set(0, 6 * V, 0);
+  voxelGroup.add(torsoGroup);
+
+  // 6. Head (Steel Helmet)
+  const headGroup = new THREE.Group();
+  for (let hx = -1; hx <= 1; hx++) {
+    for (let hy = 0; hy <= 2; hy++) {
+      for (let hz = -1; hz <= 1; hz++) {
+        // Helmet shell
+        headGroup.add(vox(hx, hy, hz, matArmor));
+      }
+    }
+  }
+  // Visor slit
+  headGroup.add(vox(-1, 1, 1.05, matCloth));
+  headGroup.add(vox(0, 1, 1.05, matGold)); // Golden visor center
+  headGroup.add(vox(1, 1, 1.05, matCloth));
+
+  // Helmet Plume (Crest)
+  for (let py = 3; py <= 4; py++) {
+    headGroup.add(vox(0, py, -0.5, matPlume));
+    headGroup.add(vox(0, py - 1, -1.2, matPlume));
+  }
+  headGroup.add(vox(0, 2, -1.8, matPlume));
+
+  headGroup.position.set(0, 12 * V, 0);
+  voxelGroup.add(headGroup);
+
+  return {
+    voxelGroup,
+    leftLeg: leftLegPivot,
+    rightLeg: rightLegPivot,
+    leftArm: leftArmGroup,
+    rightArm: rightArmGroup,
+    weapon: swordGroup
+  };
+}
+
+function createVoxelRanger(team: 'blue' | 'red'): {
+  voxelGroup: THREE.Group;
+  leftLeg: THREE.Mesh;
+  rightLeg: THREE.Mesh;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  weapon: THREE.Group;
+} {
+  const V = 0.65;
+  const voxelGroup = new THREE.Group();
+
+  const isBlue = team === 'blue';
+  const teamColor = isBlue ? 0x1f618d : 0x922b21;
+  const tunicCol  = 0x1e8449; // Forest green
+  const leatherCol= 0x784212; // Leather brown
+  const bootCol   = 0x2e4053;
+  const skinCol   = 0xd4b896;
+  const shadowFace= 0x1c2833;
+  const eyeCol    = 0xf1c40f; // Golden eyes
+
+  const matTeam = new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.65 });
+  const matTunic = new THREE.MeshStandardMaterial({ color: tunicCol, roughness: 0.7 });
+  const matLeather = new THREE.MeshStandardMaterial({ color: leatherCol, roughness: 0.8 });
+  const matBoot = new THREE.MeshStandardMaterial({ color: bootCol, roughness: 0.85 });
+  const matSkin = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.6 });
+  const matFace = new THREE.MeshStandardMaterial({ color: shadowFace, roughness: 0.95 });
+  const matEye = new THREE.MeshBasicMaterial({ color: eyeCol });
+
+  const geo = new THREE.BoxGeometry(V, V, V);
+
+  function vox(x: number, y: number, z: number, mat: THREE.Material): THREE.Mesh {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x * V, y * V, z * V);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  }
+
+  // 1. Legs
+  const leftLegGroup = new THREE.Group();
+  const rightLegGroup = new THREE.Group();
+  for (let bx = 0; bx <= 1; bx++) {
+    for (let by = 0; by <= 2; by++) {
+      for (let bz = 0; bz <= 1; bz++) {
+        const mat = by === 0 ? matBoot : matTunic;
+        leftLegGroup.add(vox(bx - 0.5, by, bz - 0.5, mat));
+        rightLegGroup.add(vox(bx - 0.5, by, bz - 0.5, mat));
+      }
+    }
+  }
+
+  const leftLegPivot = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshBasicMaterial({ visible: false }));
+  leftLegPivot.position.set(-1.2 * V, 3.5 * V, 0);
+  leftLegGroup.position.set(0, -3.5 * V, 0);
+  leftLegPivot.add(leftLegGroup);
+
+  const rightLegPivot = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshBasicMaterial({ visible: false }));
+  rightLegPivot.position.set(1.2 * V, 3.5 * V, 0);
+  rightLegGroup.position.set(0, -3.5 * V, 0);
+  rightLegPivot.add(rightLegGroup);
+
+  // 2. Torso (Green tunic with leather straps & Cloak)
+  const torsoGroup = new THREE.Group();
+  for (let tx = -2; tx <= 2; tx++) {
+    for (let ty = 0; ty <= 5; ty++) {
+      for (let tz = -1; tz <= 1; tz++) {
+        let mat = matTunic;
+        if (ty === 2) mat = matLeather; // Belt
+        else if (tz === -1) mat = matTeam; // Cloak on the back
+        torsoGroup.add(vox(tx, ty, tz, mat));
+      }
+    }
+  }
+  // Leather strap across chest
+  torsoGroup.add(vox(-2, 4, 1.05, matLeather));
+  torsoGroup.add(vox(-1, 3, 1.05, matLeather));
+  torsoGroup.add(vox(0, 2, 1.05, matLeather));
+
+  // Quiver on the back (attached to torso)
+  const quiver = new THREE.Group();
+  for (let qy = 1; qy <= 4; qy++) {
+    quiver.add(vox(0, qy, 0, matLeather));
+  }
+  // Arrow fletchings peeking out
+  quiver.add(vox(-0.3, 5, 0, matTeam));
+  quiver.add(vox(0.3, 5, 0, matTeam));
+  quiver.position.set(0.8, 1, -1.5);
+  quiver.rotation.z = -Math.PI / 10;
+  torsoGroup.add(quiver);
+
+  // 3. Arms
+  const leftArmGroup = new THREE.Group();
+  const rightArmGroup = new THREE.Group();
+  for (let ay = 1; ay <= 3; ay++) {
+    leftArmGroup.add(vox(0, ay - 4.0, 0, matTunic));
+    rightArmGroup.add(vox(0, ay - 4.0, 0, matTunic));
+  }
+  leftArmGroup.add(vox(0, 0 - 4.0, 0, matSkin));
+  rightArmGroup.add(vox(0, 0 - 4.0, 0, matSkin));
+
+  leftArmGroup.position.set(-3.5 * V, 4.0 * V, 0);
+  leftArmGroup.rotation.z = -0.15;
+  torsoGroup.add(leftArmGroup);
+
+  rightArmGroup.position.set(3.5 * V, 4.0 * V, 0);
+  rightArmGroup.rotation.z = 0.15;
+  torsoGroup.add(rightArmGroup);
+
+  torsoGroup.position.set(0, 6 * V, 0);
+  voxelGroup.add(torsoGroup);
+
+  // 4. Head (Mysterious hooded shadow with glowing eyes)
+  const headGroup = new THREE.Group();
+  // Hood shell (Team Color) wrapping around
+  for (let hx = -2; hx <= 2; hx++) {
+    for (let hy = 0; hy <= 3; hy++) {
+      for (let hz = -2; hz <= 1; hz++) {
+        // Outer hood shell
+        const isFaceOpening = hx >= -1 && hx <= 1 && hy >= 0 && hy <= 2 && hz === 1;
+        if (isFaceOpening) {
+          // Inner face shadow
+          headGroup.add(vox(hx, hy, hz, matFace));
+        } else {
+          headGroup.add(vox(hx, hy, hz, matTeam));
+        }
+      }
+    }
+  }
+  // Glowing eyes
+  headGroup.add(vox(-0.55, 1.2, 1.05, matEye));
+  headGroup.add(vox(0.55, 1.2, 1.05, matEye));
+
+  headGroup.position.set(0, 12 * V, 0);
+  voxelGroup.add(headGroup);
+
+  // 5. Bow Weapon (Recurve Bow)
+  const bowGroup = new THREE.Group();
+  const matWood = new THREE.MeshStandardMaterial({ color: 0x873600, roughness: 0.8 });
+  const matString = new THREE.MeshBasicMaterial({ color: 0xf2f4f4 });
+
+  // Wooden curved body (voxels)
+  bowGroup.add(vox(0, 0, 0, matWood));
+  bowGroup.add(vox(0, 1, 0.3, matWood));
+  bowGroup.add(vox(0, 2, 0.7, matWood));
+  bowGroup.add(vox(0, 3, 1.1, matWood));
+  bowGroup.add(vox(0, 4, 1.3, matWood));
+
+  bowGroup.add(vox(0, -1, 0.3, matWood));
+  bowGroup.add(vox(0, -2, 0.7, matWood));
+  bowGroup.add(vox(0, -3, 1.1, matWood));
+  bowGroup.add(vox(0, -4, 1.3, matWood));
+
+  // String (Rendered using small voxels or lines)
+  for (let sy = -3; sy <= 3; sy++) {
+    bowGroup.add(vox(0, sy, -0.2, matString));
+  }
+
+  bowGroup.scale.set(0.65, 0.65, 0.65);
+  bowGroup.position.set(-3.8 * V, 6.0 * V, 0.5 * V); // Held in left hand for Ranger
+  bowGroup.rotation.x = Math.PI / 4;
+  bowGroup.rotation.z = Math.PI / 6;
+  voxelGroup.add(bowGroup);
+
+  return {
+    voxelGroup,
+    leftLeg: leftLegPivot,
+    rightLeg: rightLegPivot,
+    leftArm: leftArmGroup,
+    rightArm: rightArmGroup,
+    weapon: bowGroup
+  };
+}
+
+function createVoxelMinion(team: 'blue' | 'red'): {
+  voxelGroup: THREE.Group;
+  leftLeg: THREE.Mesh;
+  rightLeg: THREE.Mesh;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  weapon: THREE.Group;
+} {
+  const V = 0.45; // Smaller voxel scale for minions!
+  const voxelGroup = new THREE.Group();
+
+  const isBlue = team === 'blue';
+  const teamColor = isBlue ? 0x2e86c1 : 0xc0392b;
+  const ironCol   = 0x7f8c8d;
+  const woodCol   = 0xa04000;
+  const skinCol   = 0xeb984e;
+  const ropeCol   = 0xf4d03f;
+
+  const matTeam = new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.6 });
+  const matIron = new THREE.MeshStandardMaterial({ color: ironCol, metalness: 0.8, roughness: 0.3 });
+  const matWood = new THREE.MeshStandardMaterial({ color: woodCol, roughness: 0.95 });
+  const matSkin = new THREE.MeshStandardMaterial({ color: skinCol, roughness: 0.6 });
+  const matRope = new THREE.MeshStandardMaterial({ color: ropeCol, roughness: 0.8 });
+
+  const geo = new THREE.BoxGeometry(V, V, V);
+
+  function vox(x: number, y: number, z: number, mat: THREE.Material): THREE.Mesh {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x * V, y * V, z * V);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
+  }
+
+  // 1. Legs (Cute tiny peg legs)
+  const leftLegGroup = new THREE.Group();
+  const rightLegGroup = new THREE.Group();
+  for (let bx = 0; bx <= 0; bx++) {
+    for (let by = 0; by <= 1; by++) {
+      for (let bz = 0; bz <= 0; bz++) {
+        leftLegGroup.add(vox(bx, by, bz, matWood));
+        rightLegGroup.add(vox(bx, by, bz, matWood));
+      }
+    }
+  }
+
+  const leftLegPivot = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshBasicMaterial({ visible: false }));
+  leftLegPivot.position.set(-1.0 * V, 2.0 * V, 0);
+  leftLegGroup.position.set(0, -2.0 * V, 0);
+  leftLegPivot.add(leftLegGroup);
+
+  const rightLegPivot = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshBasicMaterial({ visible: false }));
+  rightLegPivot.position.set(1.0 * V, 2.0 * V, 0);
+  rightLegGroup.position.set(0, -2.0 * V, 0);
+  rightLegPivot.add(rightLegGroup);
+
+  // 2. Torso (Small round body in robe)
+  const torsoGroup = new THREE.Group();
+  for (let tx = -2; tx <= 2; tx++) {
+    for (let ty = 0; ty <= 4; ty++) {
+      for (let tz = -2; tz <= 2; tz++) {
+        const dist = Math.sqrt(tx * tx + tz * tz);
+        if (dist <= 2.2) {
+          let mat = matTeam;
+          if (ty === 1) mat = matRope; // Belt
+          torsoGroup.add(vox(tx, ty, tz, mat));
+        }
+      }
+    }
+  }
+
+  // 3. Arms
+  const leftArmGroup = new THREE.Group();
+  const rightArmGroup = new THREE.Group();
+  for (let ay = 1; ay <= 2; ay++) {
+    leftArmGroup.add(vox(0, ay - 3.0, 0, matTeam));
+    rightArmGroup.add(vox(0, ay - 3.0, 0, matTeam));
+  }
+  leftArmGroup.add(vox(0, -3.0, 0, matSkin));
+  rightArmGroup.add(vox(0, -3.0, 0, matSkin));
+
+  // Shield on Left Arm
+  const shield = new THREE.Group();
+  // Small 3x3 wooden shield with iron border
+  for (let sx = -1; sx <= 1; sx++) {
+    for (let sy = -1; sy <= 1; sy++) {
+      const isBorder = Math.abs(sx) === 1 || Math.abs(sy) === 1;
+      const mat = isBorder ? matIron : matWood;
+      shield.add(vox(sx, sy, 0.3, mat));
+    }
+  }
+  shield.position.set(-0.6, -1.8, 0.4);
+  leftArmGroup.add(shield);
+
+  // Weapon: Small Iron Club / Mace
+  const maceGroup = new THREE.Group();
+  // Handle
+  maceGroup.add(vox(0, 0, 0, matWood));
+  maceGroup.add(vox(0, 1, 0, matWood));
+  // Iron head
+  maceGroup.add(vox(0, 2, 0, matIron));
+  maceGroup.add(vox(-0.5, 2, 0, matIron));
+  maceGroup.add(vox(0.5, 2, 0, matIron));
+  maceGroup.add(vox(0, 2, -0.5, matIron));
+  maceGroup.add(vox(0, 2, 0.5, matIron));
+  maceGroup.add(vox(0, 3, 0, matIron));
+
+  maceGroup.scale.set(0.7, 0.7, 0.7);
+  maceGroup.position.set(2.8 * V, 3.5 * V, -0.2 * V);
+  maceGroup.rotation.x = Math.PI * 0.8;
+  maceGroup.rotation.z = Math.PI * 0.05;
+  voxelGroup.add(maceGroup);
+
+  leftArmGroup.position.set(-2.5 * V, 3.0 * V, 0);
+  leftArmGroup.rotation.z = -0.15;
+  torsoGroup.add(leftArmGroup);
+
+  rightArmGroup.position.set(2.5 * V, 3.0 * V, 0);
+  rightArmGroup.rotation.z = 0.15;
+  torsoGroup.add(rightArmGroup);
+
+  torsoGroup.position.set(0, 3 * V, 0);
+  voxelGroup.add(torsoGroup);
+
+  // 4. Head (Cute iron bucket helmet)
+  const headGroup = new THREE.Group();
+  for (let hx = -1; hx <= 1; hx++) {
+    for (let hy = 0; hy <= 2; hy++) {
+      for (let hz = -1; hz <= 1; hz++) {
+        // Outer iron mask
+        let mat = matIron;
+        if (hy === 1 && hz === 1 && hx === 0) mat = matSkin; // Small face peek hole
+        headGroup.add(vox(hx, hy, hz, mat));
+      }
+    }
+  }
+  headGroup.position.set(0, 7.5 * V, 0);
+  voxelGroup.add(headGroup);
+
+  return {
+    voxelGroup,
+    leftLeg: leftLegPivot,
+    rightLeg: rightLegPivot,
+    leftArm: leftArmGroup,
+    rightArm: rightArmGroup,
+    weapon: maceGroup
+  };
+}
+
 // --- Helper: Create 3D representation for entities ---
 function createEntityMesh(state: EntityState): THREE.Group {
   const group = new THREE.Group();
@@ -1001,303 +1517,38 @@ function createEntityMesh(state: EntityState): THREE.Group {
       leftArm = wv.leftArm;
       rightArm = wv.rightArm;
       weapon = wv.weapon;
+    } else if ((isPlayer || isBot) && state.championClass === 'knight') {
+      const kv = createVoxelKnight(state.team as 'blue' | 'red');
+      group.add(kv.voxelGroup);
+      group.add(kv.leftLeg);
+      group.add(kv.rightLeg);
+      leftLeg = kv.leftLeg;
+      rightLeg = kv.rightLeg;
+      leftArm = kv.leftArm;
+      rightArm = kv.rightArm;
+      weapon = kv.weapon;
+    } else if ((isPlayer || isBot) && state.championClass === 'ranger') {
+      const rv = createVoxelRanger(state.team as 'blue' | 'red');
+      group.add(rv.voxelGroup);
+      group.add(rv.leftLeg);
+      group.add(rv.rightLeg);
+      leftLeg = rv.leftLeg;
+      rightLeg = rv.rightLeg;
+      leftArm = rv.leftArm;
+      rightArm = rv.rightArm;
+      weapon = rv.weapon;
     } else {
-    // ═══ GENERIC BODY (knight, ranger, minion) ═══
-
-    // Torso
-    let torsoMat = mainMat;
-    if ((state.type === 'player' || state.type === 'bot') && state.championClass === 'windwalker') {
-      const robeColor = state.team === 'blue' ? 0x2471a3 : 0xba4a00; // Deep teal blue / deep orange-red robe
-      torsoMat = new THREE.MeshStandardMaterial({ color: robeColor, roughness: 0.7 });
+      // By default (or minion), create minion voxel model
+      const mv = createVoxelMinion(state.team as 'blue' | 'red');
+      group.add(mv.voxelGroup);
+      group.add(mv.leftLeg);
+      group.add(mv.rightLeg);
+      leftLeg = mv.leftLeg;
+      rightLeg = mv.rightLeg;
+      leftArm = mv.leftArm;
+      rightArm = mv.rightArm;
+      weapon = mv.weapon;
     }
-    const torsoGeo = new THREE.CylinderGeometry(radius * 0.7, radius * 0.45, torsoHeight, 8);
-    const torso = new THREE.Mesh(torsoGeo, torsoMat);
-    torso.position.y = legHeight + (torsoHeight / 2);
-    torso.castShadow = true;
-    group.add(torso);
-
-    // Legs
-    const legGeo = new THREE.CylinderGeometry(radius * 0.25, radius * 0.2, legHeight, 8);
-    legGeo.translate(0, -legHeight / 2, 0);
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x151c23, roughness: 0.9 });
-    
-    leftLeg = new THREE.Mesh(legGeo, legMat);
-    leftLeg.position.set(-radius * 0.3, legHeight - 0.15, 0); // Shifted down slightly to prevent clipping
-    leftLeg.castShadow = true;
-    group.add(leftLeg);
-
-    rightLeg = new THREE.Mesh(legGeo, legMat);
-    rightLeg.position.set(radius * 0.3, legHeight - 0.15, 0); // Shifted down slightly to prevent clipping
-    rightLeg.castShadow = true;
-    group.add(rightLeg);
-
-    // Arms
-    const armGeo = new THREE.CylinderGeometry(radius * 0.15, radius * 0.12, torsoHeight * 0.7, 8);
-    armGeo.translate(0, -torsoHeight * 0.35, 0); // pivot at shoulder
-    const armMat = torsoMat;
-    
-    leftArm = new THREE.Mesh(armGeo, armMat);
-    leftArm.position.set(-radius * 0.8, legHeight + torsoHeight * 0.8, 0);
-    leftArm.rotation.z = -0.15; // Natural A-pose outward flare
-    leftArm.castShadow = true;
-    group.add(leftArm);
-    
-    rightArm = new THREE.Mesh(armGeo, armMat);
-    rightArm.position.set(radius * 0.8, legHeight + torsoHeight * 0.8, 0);
-    rightArm.rotation.z = 0.15; // Natural A-pose outward flare
-    rightArm.castShadow = true;
-    group.add(rightArm);
-
-    // Pauldrons & Accessories
-    if ((state.type === 'player' || state.type === 'bot') && state.championClass === 'windwalker') {
-      // Yasuo signature left steel shoulder plate
-      const leftPauldronMat = new THREE.MeshStandardMaterial({ color: 0x7f8c8d, metalness: 0.9, roughness: 0.15 });
-      const leftPauldron = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.55, radius * 0.75, radius * 0.75), leftPauldronMat);
-      leftPauldron.position.set(-radius * 0.85, legHeight + torsoHeight - 0.2, 0);
-      leftPauldron.castShadow = true;
-      group.add(leftPauldron);
-
-      // Yasuo right shoulder rope wrap
-      const rightPauldronMat = new THREE.MeshStandardMaterial({ color: 0x8a6d51, roughness: 0.9 }); // brown rope
-      const rightPauldron = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.4, radius * 0.4, radius * 0.4), rightPauldronMat);
-      rightPauldron.position.set(radius * 0.75, legHeight + torsoHeight - 0.5, 0);
-      rightPauldron.castShadow = true;
-      group.add(rightPauldron);
-
-      // Belt (rope sash)
-      const beltGeo = new THREE.CylinderGeometry(radius * 0.52, radius * 0.52, 0.7, 8);
-      const beltMat = new THREE.MeshStandardMaterial({ color: 0xecf0f1, roughness: 0.9 });
-      const belt = new THREE.Mesh(beltGeo, beltMat);
-      belt.position.y = legHeight + 0.35;
-      group.add(belt);
-    } else {
-      const pauldronGeo = new THREE.SphereGeometry(radius * 0.45, 8, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-      const pauldronMat = new THREE.MeshStandardMaterial({ color: 0x5c4d3c, metalness: 0.6, roughness: 0.4 });
-      
-      const leftPauldron = new THREE.Mesh(pauldronGeo, pauldronMat);
-      leftPauldron.position.set(-radius * 0.75, legHeight + torsoHeight - 0.5, 0);
-      leftPauldron.castShadow = true;
-      group.add(leftPauldron);
-
-      const rightPauldron = new THREE.Mesh(pauldronGeo, pauldronMat);
-      rightPauldron.position.set(radius * 0.75, legHeight + torsoHeight - 0.5, 0);
-      rightPauldron.castShadow = true;
-      group.add(rightPauldron);
-    }
-
-    // Head
-    const headGeo = new THREE.SphereGeometry(headSize, 12, 12);
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xe6bd8a, roughness: 0.5 });
-    const head = new THREE.Mesh(headGeo, headMat);
-    head.position.y = legHeight + torsoHeight + (headSize * 0.8);
-    head.castShadow = true;
-    group.add(head);
-
-    // Armaments
-    // Ponytail for Windwalker (Large and detailed voxel hair)
-    if ((state.type === 'player' || state.type === 'bot') && state.championClass === 'windwalker') {
-      const hairGroup = new THREE.Group();
-      const hairMat = new THREE.MeshStandardMaterial({ color: 0x1a252f, roughness: 0.8 });
-      
-      const hairTop = new THREE.Mesh(new THREE.BoxGeometry(headSize * 1.3, headSize * 0.8, headSize * 1.3), hairMat);
-      hairTop.position.set(0, headSize * 0.3, -headSize * 0.1);
-      hairTop.castShadow = true;
-      hairGroup.add(hairTop);
-      
-      const hairSpike = new THREE.Mesh(new THREE.BoxGeometry(headSize * 0.8, headSize * 0.8, headSize * 1.0), hairMat);
-      hairSpike.position.set(0, headSize * 0.1, -headSize * 0.6);
-      hairSpike.castShadow = true;
-      hairGroup.add(hairSpike);
-      
-      const ponytail1 = new THREE.Mesh(new THREE.BoxGeometry(headSize * 0.4, headSize * 1.6, headSize * 0.4), hairMat);
-      ponytail1.position.set(0, headSize * 0.6, -headSize * 1.1);
-      ponytail1.rotation.x = -Math.PI / 3;
-      ponytail1.castShadow = true;
-      hairGroup.add(ponytail1);
-      
-      const ponytail2 = new THREE.Mesh(new THREE.BoxGeometry(headSize * 0.3, headSize * 1.2, headSize * 0.3), hairMat);
-      ponytail2.position.set(0, headSize * 1.1, -headSize * 2.0);
-      ponytail2.rotation.x = -Math.PI / 4;
-      ponytail2.castShadow = true;
-      hairGroup.add(ponytail2);
-      
-      hairGroup.position.set(0, legHeight + torsoHeight + (headSize * 0.8), 0);
-      group.add(hairGroup);
-    }
-
-    // Armaments
-    if (isPlayer) {
-      // Weapon depends on champion class
-      if (state.championClass === 'ranger') {
-        // Bow for Ranger
-        const bowGroup = new THREE.Group();
-        const bowBodyGeo = new THREE.CylinderGeometry(0.25, 0.25, 9, 8);
-        const bowMat = new THREE.MeshStandardMaterial({ color: 0x8B5E3C, metalness: 0.3 });
-        const bowBody = new THREE.Mesh(bowBodyGeo, bowMat);
-        bowBody.rotation.z = Math.PI / 10;
-        bowBody.castShadow = true;
-        bowGroup.add(bowBody);
-        // Bowstring
-        const strGeo = new THREE.CylinderGeometry(0.05, 0.05, 9.5, 4);
-        const strMat = new THREE.MeshStandardMaterial({ color: 0xf5f5dc });
-        const strMesh = new THREE.Mesh(strGeo, strMat);
-        strMesh.position.z = 0.7;
-        bowGroup.add(strMesh);
-        bowGroup.position.set(radius * 1.0, legHeight + torsoHeight * 0.5, 1.5);
-        bowGroup.rotation.x = Math.PI / 4;
-        bowGroup.rotation.z = Math.PI / 6;
-        group.add(bowGroup);
-        weapon = bowGroup;
-      } else if (state.championClass === 'windwalker') {
-        // Katana for Windwalker
-        const katanaGroup = new THREE.Group();
-        const bladeGeo = new THREE.BoxGeometry(0.25, 13.5, 0.75);
-        const bladeMat = new THREE.MeshStandardMaterial({ color: 0xeef2f3, metalness: 0.95, roughness: 0.15 });
-        const blade = new THREE.Mesh(bladeGeo, bladeMat);
-        blade.position.y = 6.0;
-        blade.castShadow = true;
-        katanaGroup.add(blade);
-
-        const guardGeo = new THREE.CylinderGeometry(0.65, 0.65, 0.35, 8);
-        const guardMat = new THREE.MeshStandardMaterial({ color: 0xd35400, metalness: 0.8 });
-        const guard = new THREE.Mesh(guardGeo, guardMat);
-        guard.position.y = 0.15;
-        katanaGroup.add(guard);
-
-        const handleGeo = new THREE.CylinderGeometry(0.22, 0.22, 2.8, 8);
-        const handleMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.95 });
-        const handle = new THREE.Mesh(handleGeo, handleMat);
-        handle.position.y = -1.3;
-        katanaGroup.add(handle);
-
-        katanaGroup.position.set(radius * 1.1, legHeight + 1, -radius * 0.5);
-        katanaGroup.rotation.x = Math.PI * 0.8;
-        katanaGroup.rotation.z = Math.PI * 0.05;
-        group.add(katanaGroup);
-        weapon = katanaGroup;
-      } else {
-        // Sword for Knight
-        const swordGroup = new THREE.Group();
-        const bladeGeo = new THREE.BoxGeometry(0.8, 10.5, 2.0);
-        const bladeMat = new THREE.MeshStandardMaterial({ color: 0xecf0f1, metalness: 0.9, roughness: 0.2 });
-        const blade = new THREE.Mesh(bladeGeo, bladeMat);
-        blade.position.y = 5.0;
-        blade.castShadow = true;
-        swordGroup.add(blade);
-
-        const hiltGeo = new THREE.BoxGeometry(3.2, 0.8, 1.4);
-        const hiltMat = new THREE.MeshStandardMaterial({ color: 0x34495e, metalness: 0.5 });
-        const hilt = new THREE.Mesh(hiltGeo, hiltMat);
-        hilt.position.y = 0.2;
-        swordGroup.add(hilt);
-
-        const handleGeo = new THREE.CylinderGeometry(0.35, 0.35, 2.5, 8);
-        const handleMat = new THREE.MeshStandardMaterial({ color: 0x2a221b, roughness: 0.9 });
-        const handle = new THREE.Mesh(handleGeo, handleMat);
-        handle.position.y = -1.5;
-        swordGroup.add(handle);
-
-        swordGroup.position.set(radius * 1.1, legHeight + 1, -radius * 0.5);
-        swordGroup.rotation.x = Math.PI * 0.8;
-        swordGroup.rotation.z = Math.PI * 0.05;
-        group.add(swordGroup);
-        weapon = swordGroup;
-      }
-    } else if (isBot) {
-      if (state.championClass === 'ranger') {
-        // Bow for Ranger bot
-        const bowGroup = new THREE.Group();
-        const bowBodyGeo = new THREE.CylinderGeometry(0.25, 0.25, 8, 8);
-        const bowMat = new THREE.MeshStandardMaterial({ color: 0x3498db, metalness: 0.5 });
-        const bowBody = new THREE.Mesh(bowBodyGeo, bowMat);
-        bowBody.castShadow = true;
-        bowGroup.add(bowBody);
-        bowGroup.position.set(radius * 0.9, legHeight + torsoHeight * 0.5, 1.5);
-        bowGroup.rotation.x = Math.PI / 4;
-        bowGroup.rotation.z = Math.PI / 6;
-        group.add(bowGroup);
-        weapon = bowGroup;
-      } else if (state.championClass === 'windwalker') {
-        // Katana for Windwalker bot
-        const katanaGroup = new THREE.Group();
-        const bladeGeo = new THREE.BoxGeometry(0.22, 12.0, 0.7);
-        const bladeMat = new THREE.MeshStandardMaterial({ color: 0xeef2f3, metalness: 0.9, roughness: 0.2 });
-        const blade = new THREE.Mesh(bladeGeo, bladeMat);
-        blade.position.y = 5.5;
-        blade.castShadow = true;
-        katanaGroup.add(blade);
-        const guardGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.3, 8);
-        const guardMat = new THREE.MeshStandardMaterial({ color: 0xd35400, metalness: 0.8 });
-        const guard = new THREE.Mesh(guardGeo, guardMat);
-        guard.position.y = 0.15;
-        katanaGroup.add(guard);
-        katanaGroup.position.set(radius * 1.0, legHeight + 1, -radius * 0.4);
-        katanaGroup.rotation.x = Math.PI * 0.8;
-        group.add(katanaGroup);
-        weapon = katanaGroup;
-      } else {
-        // Sword for Knight bot
-        const swordGroup = new THREE.Group();
-        const bladeGeo = new THREE.BoxGeometry(0.7, 9.0, 1.8);
-        const bladeMat = new THREE.MeshStandardMaterial({ color: 0xecf0f1, metalness: 0.8, roughness: 0.3 });
-        const blade = new THREE.Mesh(bladeGeo, bladeMat);
-        blade.position.y = 4.5;
-        blade.castShadow = true;
-        swordGroup.add(blade);
-        const hiltGeo = new THREE.BoxGeometry(2.8, 0.7, 1.2);
-        const hiltMat = new THREE.MeshStandardMaterial({ color: 0x34495e, metalness: 0.5 });
-        const hilt = new THREE.Mesh(hiltGeo, hiltMat);
-        hilt.position.y = 0.2;
-        swordGroup.add(hilt);
-        swordGroup.position.set(radius * 1.0, legHeight + 1, -radius * 0.4);
-        swordGroup.rotation.x = Math.PI * 0.8;
-        group.add(swordGroup);
-        weapon = swordGroup;
-      }
-    } else {
-      const minionArmament = new THREE.Group();
-      const weaponGeo = new THREE.BoxGeometry(0.4, 4.0, 0.8);
-      const weaponMat = new THREE.MeshStandardMaterial({ color: 0x95a5a6, metalness: 0.8 });
-      const mWeapon = new THREE.Mesh(weaponGeo, weaponMat);
-      mWeapon.position.set(radius * 0.8, 0, 1.0);
-      mWeapon.rotation.x = Math.PI / 6;
-      mWeapon.castShadow = true;
-      minionArmament.add(mWeapon);
-
-      const shieldGeo = new THREE.CylinderGeometry(1.8, 1.8, 0.4, 12);
-      const shieldMat = new THREE.MeshStandardMaterial({ color: 0x34495e, metalness: 0.3 });
-      const shield = new THREE.Mesh(shieldGeo, shieldMat);
-      shield.rotation.x = Math.PI / 2;
-      shield.position.set(-radius * 0.8, 0, 1.5);
-      shield.castShadow = true;
-      minionArmament.add(shield);
-
-      minionArmament.position.y = legHeight + torsoHeight * 0.5;
-      group.add(minionArmament);
-      weapon = minionArmament;
-    }
-
-    // --- Dash Spin Trail Ring for players/bots ---
-    // Removed blue dash animation as requested
-    /*
-    if ((state.type === 'player' || state.type === 'bot') && state.championClass !== 'windwalker') {
-      const trailColor = state.team === 'blue' ? 0x00d2ff : 0xff4d4d;
-      const trailGeo = new THREE.RingGeometry(2.0, 11.0, 32);
-      const trailMat = new THREE.MeshBasicMaterial({
-        color: trailColor,
-        transparent: true,
-        opacity: 0.0,
-        side: THREE.DoubleSide,
-        depthWrite: false
-      });
-      const dashTrail = new THREE.Mesh(trailGeo, trailMat);
-      dashTrail.rotation.x = -Math.PI / 2;
-      dashTrail.position.y = legHeight + 1.2;
-      dashTrail.name = 'dashTrail';
-      group.add(dashTrail);
-    }
-    */
-    } // end else (non-windwalker generic body)
   } else if (state.type === 'tower') {
     const towerGroup = new THREE.Group();
 
