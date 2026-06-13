@@ -2074,6 +2074,28 @@ function initInputListeners(): void {
     activeKeys[e.code] = true;
 
     if (e.code === 'Escape') {
+      const fpCheckbox = document.getElementById('setting-first-person') as HTMLInputElement;
+      const isFP = fpCheckbox && fpCheckbox.checked;
+
+      if (isFP) {
+        if (settingsOpen) {
+          // Resume game (close settings and lock pointer)
+          settingsOpen = false;
+          showSettingsMenu(false);
+          renderer.domElement.requestPointerLock();
+        } else {
+          // Pause game (open settings and exit pointer lock)
+          if (document.pointerLockElement === renderer.domElement) {
+            document.exitPointerLock();
+          } else {
+            settingsOpen = true;
+            showSettingsMenu(true);
+          }
+        }
+        e.preventDefault();
+        return;
+      }
+
       toggleSettingsMenu();
     }
 
@@ -2496,16 +2518,34 @@ function initInputListeners(): void {
   document.addEventListener('pointerlockchange', () => {
     const isLocked = document.pointerLockElement === renderer.domElement;
     isFirstPersonMode = isLocked;
-    const fpCheckbox = document.getElementById('setting-first-person') as HTMLInputElement;
-    if (fpCheckbox) {
-      fpCheckbox.checked = isLocked;
+
+    if (isLocked) {
+      const myPlayer = latestState?.entities.find(e => e.id === myPlayerId);
+      const myMesh = myPlayer ? entityMeshes.get(myPlayer.id) : null;
+      if (myMesh) {
+        fpYaw = myMesh.rotation.y;
+      } else {
+        fpYaw = 0;
+      }
+      fpPitch = 0;
     }
+
     const crosshair = document.getElementById('first-person-crosshair');
     if (crosshair) {
       crosshair.style.display = isLocked ? 'block' : 'none';
     }
-    if (!isLocked && renderer && renderer.domElement) {
-      renderer.domElement.style.cursor = 'default';
+    if (!isLocked) {
+      if (renderer && renderer.domElement) {
+        renderer.domElement.style.cursor = 'default';
+      }
+      // Open settings menu if pointer lock was lost while first person setting is still active
+      const fpCheckbox = document.getElementById('setting-first-person') as HTMLInputElement;
+      if (fpCheckbox && fpCheckbox.checked) {
+        if (!settingsOpen) {
+          settingsOpen = true;
+          showSettingsMenu(true);
+        }
+      }
     }
   });
 
@@ -4569,6 +4609,10 @@ async function start(): Promise<void> {
     () => {
       settingsOpen = false;
       showSettingsMenu(false);
+      const fpCheckbox = document.getElementById('setting-first-person') as HTMLInputElement;
+      if (fpCheckbox && fpCheckbox.checked) {
+        renderer.domElement.requestPointerLock();
+      }
     },
     () => {
       exitActiveGame();
@@ -4632,18 +4676,13 @@ async function start(): Promise<void> {
   const firstPersonCheckbox = document.getElementById('setting-first-person') as HTMLInputElement;
   if (firstPersonCheckbox) {
     firstPersonCheckbox.addEventListener('change', () => {
-      isFirstPersonMode = firstPersonCheckbox.checked;
-      if (isFirstPersonMode) {
-        const myPlayer = latestState?.entities.find(e => e.id === myPlayerId);
-        const myMesh = myPlayer ? entityMeshes.get(myPlayer.id) : null;
-        if (myMesh) {
-          fpYaw = myMesh.rotation.y;
-        } else {
-          fpYaw = 0;
-        }
-        fpPitch = 0;
+      if (firstPersonCheckbox.checked) {
+        // Close the settings menu and request pointer lock immediately
+        settingsOpen = false;
+        showSettingsMenu(false);
         renderer.domElement.requestPointerLock();
       } else {
+        isFirstPersonMode = false;
         if (document.pointerLockElement === renderer.domElement) {
           document.exitPointerLock();
         }
