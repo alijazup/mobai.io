@@ -156,7 +156,8 @@ class Entity {
             windwalkerQStacks: this.windwalkerQStacks,
             dashedTargets: this.championClass === 'windwalker' ? Object.fromEntries(this.dashedTargets) : undefined,
             attackSpeed: this.attackSpeed,
-            knockupDuration: this.knockupDuration
+            knockupDuration: this.knockupDuration,
+            moveTarget: this.moveTarget ? { ...this.moveTarget } : null
         };
     }
     upgradeAbility(key) {
@@ -1013,7 +1014,7 @@ class Entity {
                 rotDiff += Math.PI * 2;
             while (rotDiff > Math.PI)
                 rotDiff -= Math.PI * 2;
-            this.rotationY += rotDiff * Math.min(1, dt * 15);
+            this.rotationY += rotDiff * (1.0 - Math.exp(-15 * dt));
             // Smooth direction vector based on current rotation
             const moveX = Math.sin(this.rotationY);
             const moveZ = Math.cos(this.rotationY);
